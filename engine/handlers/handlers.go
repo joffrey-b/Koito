@@ -96,7 +96,7 @@ func TimeframeFromRequest(r *http.Request) db.Timeframe {
 		return i
 	}
 
-	return db.Timeframe{
+	tf := db.Timeframe{
 		Period:           db.Period(q.Get("period")),
 		Year:             parseInt("year"),
 		Month:            parseInt("month"),
@@ -107,6 +107,18 @@ func TimeframeFromRequest(r *http.Request) db.Timeframe {
 		CalendarAnchored: cfg.CalendarPeriods(),
 		WeekStartDay:     resolveWeekStartDay(r),
 	}
+
+	// date=YYYY-MM-DD selects one calendar day in the request's timezone, such as a day clicked in
+	// the activity grid. It takes precedence over every other timeframe parameter. AddDate keeps
+	// days that are 23 or 25 hours long across daylight saving changes correct.
+	if v := q.Get("date"); v != "" {
+		if day, err := time.ParseInLocation("2006-01-02", v, tf.Timezone); err == nil {
+			tf.From = day
+			tf.To = day.AddDate(0, 0, 1).Add(-time.Second)
+		}
+	}
+
+	return tf
 }
 
 func parseTZ(r *http.Request) *time.Location {

@@ -195,21 +195,17 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 const minPreviousCoverage = 0.9
 
 // canCompare reports whether a period can be compared with the one before it: the period must be
-// over, and listening history must cover most of the previous period. Otherwise the change would
-// compare a full period with a partial one, e.g. a whole January with the last days of a
-// December in which history began.
-func canCompare(ctx context.Context, store summaryStore, current, previous db.Timeframe) bool {
-	if _, end := db.TimeframeToTimeRange(current); end.After(time.Now()) {
+// over, and the listening history, which starts at firstListen, must cover most of the previous
+// period. Otherwise the change would compare a full period with a partial one, e.g. a whole
+// January with the last days of a December in which history began.
+func canCompare(currentEnd time.Time, previous db.Timeframe, firstListen time.Time) bool {
+	if currentEnd.After(time.Now()) {
 		return false
-	}
-	first, err := store.GetFirstListenUnix(ctx)
-	if err != nil {
-		return false // no dated listens
 	}
 	start, end := db.TimeframeToTimeRange(previous)
 	trackedFrom := start
-	if f := time.Unix(first, 0); f.After(trackedFrom) {
-		trackedFrom = f
+	if firstListen.After(trackedFrom) {
+		trackedFrom = firstListen
 	}
 	return end.Sub(trackedFrom).Seconds() >= minPreviousCoverage*end.Sub(start).Seconds()
 }
@@ -225,25 +221,36 @@ func addHighlights(ctx context.Context, store summaryStore, timeframe db.Timefra
 		return fmt.Errorf("addHighlights: %w", err)
 	}
 
-	artistID, listens, err := store.GetBestDiscovery(ctx, timeframe)
-	if err != nil {
-		return fmt.Errorf("addHighlights: %w", err)
-	}
-	if artistID != 0 {
-		artist, err := store.GetArtist(ctx, db.GetArtistOpts{ID: artistID})
+	// The discovery and the comparison need history from before the period. Without any dated
+	// listen, GetFirstListenUnix fails and neither is shown.
+	firstUnix, err := store.GetFirstListenUnix(ctx)
+	hasHistory := err == nil
+	firstListen := time.Unix(firstUnix, 0)
+	periodStart, periodEnd := db.TimeframeToTimeRange(timeframe)
+
+	// In the period where the listening history starts, every artist is new, so the best discovery
+	// would only repeat the top artist: it is shown only when the history began before the period.
+	if hasHistory && firstListen.Before(periodStart) {
+		artistID, listens, err := store.GetBestDiscovery(ctx, timeframe)
 		if err != nil {
-			return fmt.Errorf("addHighlights: discovery: %w", err)
+			return fmt.Errorf("addHighlights: %w", err)
 		}
-		timeListened, err := store.CountTimeListenedToItem(ctx, db.TimeListenedOpts{ArtistID: artistID, Timeframe: timeframe})
-		if err != nil {
-			return fmt.Errorf("addHighlights: discovery: %w", err)
+		if artistID != 0 {
+			artist, err := store.GetArtist(ctx, db.GetArtistOpts{ID: artistID})
+			if err != nil {
+				return fmt.Errorf("addHighlights: discovery: %w", err)
+			}
+			timeListened, err := store.CountTimeListenedToItem(ctx, db.TimeListenedOpts{ArtistID: artistID, Timeframe: timeframe})
+			if err != nil {
+				return fmt.Errorf("addHighlights: discovery: %w", err)
+			}
+			artist.ListenCount = listens
+			artist.TimeListened = timeListened
+			summary.BestDiscovery = artist
 		}
-		artist.ListenCount = listens
-		artist.TimeListened = timeListened
-		summary.BestDiscovery = artist
 	}
 
-	if prev, ok := previousTimeframe(timeframe); ok && canCompare(ctx, store, timeframe, prev) {
+	if prev, ok := previousTimeframe(timeframe); ok && hasHistory && canCompare(periodEnd, prev, firstListen) {
 		plays, err := store.CountListens(ctx, prev)
 		if err != nil {
 			return fmt.Errorf("addHighlights: previous: %w", err)

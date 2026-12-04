@@ -116,6 +116,17 @@ func TestRewindHighlights(t *testing.T) {
 		assert.Nil(t, s.Previous)
 	})
 
+	t.Run("no discovery where the history starts", func(t *testing.T) {
+		// A was first played in June 2024, but so was everything: the history starts there.
+		for _, query := range []string{"year=2024", "year=2024&month=6"} {
+			var s summary.Summary
+			getJSON(t, "/apis/web/v1/summary?tz=UTC&"+query, &s)
+			assert.Equal(t, 1, s.Plays, query)
+			assert.Nil(t, s.BestDiscovery, query)
+		}
+		// The years and months after it keep their discovery (see "February" and "year").
+	})
+
 	t.Run("no discovery", func(t *testing.T) {
 		var s summary.Summary
 		getJSON(t, "/apis/web/v1/summary?year=2025&month=3&tz=UTC", &s)

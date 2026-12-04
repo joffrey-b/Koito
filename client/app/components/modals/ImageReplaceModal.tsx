@@ -89,6 +89,7 @@ export default function ImageReplaceModal({
           <div className="flex gap-2 mt-4">
             <AsyncButton
               loading={loading}
+              disabled={refetching}
               onClick={() => doImageReplace(query)}
             >
               Submit
@@ -116,7 +117,7 @@ export default function ImageReplaceModal({
             <SubHeader>Suggested Image (Click to Apply)</SubHeader>
             <button
               className="mt-4"
-              disabled={loading}
+              disabled={loading || refetching}
               onClick={() =>
                 doImageReplace(
                   `https://coverartarchive.org/release/${musicbrainzId}/front`

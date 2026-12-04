@@ -156,35 +156,37 @@ func processActivity(
 }
 
 func normalizeToStep(t time.Time, step db.StepInterval) time.Time {
+	// db.StartOfDay instead of time.Date: where daylight saving time starts at midnight,
+	// time.Date returns the evening before, which made a day appear twice and the next one vanish.
 	switch step {
 	case db.StepDay:
-		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+		return db.StartOfDay(t.Year(), t.Month(), t.Day(), t.Location())
 
 	case db.StepWeek:
 		weekday := int(t.Weekday())
 		if weekday == 0 {
 			weekday = 7
 		}
-		start := t.AddDate(0, 0, -(weekday - 1))
-		return time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, t.Location())
+		return db.StartOfDay(t.Year(), t.Month(), t.Day()-(weekday-1), t.Location())
 
 	case db.StepMonth:
-		return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, t.Location())
+		return db.StartOfDay(t.Year(), t.Month(), 1, t.Location())
 
 	default:
 		return t
 	}
 }
 
+// addStep moves t, the start of a day, week or month, to the start of the next one. It goes
+// through the calendar date rather than AddDate, which keeps the wall-clock time and so carries a
+// day start shifted by a daylight saving change into the following days.
 func addStep(t time.Time, step db.StepInterval) time.Time {
 	switch step {
-	case db.StepDay:
-		return t.AddDate(0, 0, 1)
 	case db.StepWeek:
-		return t.AddDate(0, 0, 7)
+		return db.StartOfDay(t.Year(), t.Month(), t.Day()+7, t.Location())
 	case db.StepMonth:
-		return t.AddDate(0, 1, 0)
+		return db.StartOfDay(t.Year(), t.Month()+1, t.Day(), t.Location())
 	default:
-		return t.AddDate(0, 0, 1)
+		return db.StartOfDay(t.Year(), t.Month(), t.Day()+1, t.Location())
 	}
 }

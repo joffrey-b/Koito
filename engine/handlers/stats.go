@@ -49,7 +49,8 @@ func StatsHandler(store statsStore) http.HandlerFunc {
 
 		l.Debug().Msg("StatsHandler: Fetching statistics")
 
-		cacheKeyString := fmt.Sprintf("stats_%s_%s", r.URL.Query().Encode(), tf.Timezone.String())
+		// The week start (cookie or KOITO_WEEK_START) changes calendar weeks, so it is part of the key.
+		cacheKeyString := fmt.Sprintf("stats_%s_%s_%d", r.URL.Query().Encode(), tf.Timezone.String(), tf.WeekStartDay)
 
 		if cachedStatsI, ok := memkv.Store.Get(cacheKeyString); ok {
 			if cachedStats, ok := cachedStatsI.(*StatsResponse); ok {

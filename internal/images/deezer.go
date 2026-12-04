@@ -124,7 +124,7 @@ func isDeezerPlaceholder(imgURL string) bool {
 // "[Deluxe Edition]", "(Remastered 2011)" or " - Single". Streaming services add these to, or drop
 // them from, album titles inconsistently, which makes exact title matches fail.
 var albumEditionSuffix = regexp.MustCompile(
-	`(?i)\s*(?:[(\[][^()\[\]]*\b(?:ep|single|deluxe|edition|version|remaster|remastered|anniversary|expanded|bonus|reissue|explicit)\b[^()\[\]]*[)\]]|-\s*(?:ep|single))\s*$`,
+	`(?i)\s*(?:[(\[][^()\[\]]*\b(?:ep|single|deluxe|edition|remaster|remastered|anniversary|expanded|bonus|reissue|explicit)\b[^()\[\]]*[)\]]|-\s*(?:ep|single))\s*$`,
 )
 
 // cleanAlbumTitle removes trailing edition qualifiers from an album title, so that

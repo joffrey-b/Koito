@@ -109,12 +109,18 @@ func TimeframeFromRequest(r *http.Request) db.Timeframe {
 	}
 
 	// date=YYYY-MM-DD selects one calendar day in the request's timezone, such as a day clicked in
-	// the activity grid. It takes precedence over every other timeframe parameter. AddDate keeps
-	// days that are 23 or 25 hours long across daylight saving changes correct.
+	// the activity grid. It takes precedence over every other timeframe parameter. Like the grid
+	// (GetListenActivityHandler), it falls back to UTC when no timezone was given, so a day means
+	// the same in both. Days that are 23 or 25 hours long across daylight saving changes are
+	// handled by StartOfDay.
 	if v := q.Get("date"); v != "" {
-		if day, err := time.ParseInLocation("2006-01-02", v, tf.Timezone); err == nil {
-			tf.From = day
-			tf.To = day.AddDate(0, 0, 1).Add(-time.Second)
+		if day, err := time.Parse("2006-01-02", v); err == nil {
+			loc := tf.Timezone
+			if loc.String() == "Local" {
+				loc = time.UTC
+			}
+			tf.From = db.StartOfDay(day.Year(), day.Month(), day.Day(), loc)
+			tf.To = db.StartOfDay(day.Year(), day.Month(), day.Day()+1, loc).Add(-time.Second)
 		}
 	}
 

@@ -30,6 +30,10 @@ func TestCleanAlbumTitle(t *testing.T) {
 		"(EP)":              "(EP)",
 		"Singles":           "Singles",
 		"Version 2.0":       "Version 2.0",
+		// "Version" can name a different recording, so it is not an edition qualifier.
+		"Red (Taylor's Version)":                      "Red (Taylor's Version)",
+		"Unplugged (Live Version)":                    "Unplugged (Live Version)",
+		"Album (Deluxe Version)":                      "Album",
 		"Random Access Memories (10th Anniversary) x": "Random Access Memories (10th Anniversary) x",
 	}
 	for in, want := range cases {

@@ -29,7 +29,7 @@ func (s *Sqlite) GetListenActivity(ctx context.Context, opts db.ListenActivityOp
 	switch {
 	case opts.ArtistID > 0:
 		rows, err = s.db.QueryContext(ctx, `
-			SELECT (l.listened_at / 3600) * 3600 AS hour_bucket, COUNT(*) AS listen_count
+			SELECT (l.listened_at / 900) * 900 AS hour_bucket, COUNT(*) AS listen_count
 			FROM listens l
 			JOIN artist_tracks at2 ON l.track_id = at2.track_id
 			WHERE l.listened_at >= ? AND l.listened_at < ? AND at2.artist_id = ?
@@ -38,7 +38,7 @@ func (s *Sqlite) GetListenActivity(ctx context.Context, opts db.ListenActivityOp
 		)
 	case opts.AlbumID > 0:
 		rows, err = s.db.QueryContext(ctx, `
-			SELECT (l.listened_at / 3600) * 3600 AS hour_bucket, COUNT(*) AS listen_count
+			SELECT (l.listened_at / 900) * 900 AS hour_bucket, COUNT(*) AS listen_count
 			FROM listens l
 			JOIN tracks t ON l.track_id = t.id
 			WHERE l.listened_at >= ? AND l.listened_at < ? AND t.release_id = ?
@@ -47,7 +47,7 @@ func (s *Sqlite) GetListenActivity(ctx context.Context, opts db.ListenActivityOp
 		)
 	case opts.TrackID > 0:
 		rows, err = s.db.QueryContext(ctx, `
-			SELECT (listened_at / 3600) * 3600 AS hour_bucket, COUNT(*) AS listen_count
+			SELECT (listened_at / 900) * 900 AS hour_bucket, COUNT(*) AS listen_count
 			FROM listens
 			WHERE listened_at >= ? AND listened_at < ? AND track_id = ?
 			GROUP BY hour_bucket`,
@@ -55,7 +55,7 @@ func (s *Sqlite) GetListenActivity(ctx context.Context, opts db.ListenActivityOp
 		)
 	default:
 		rows, err = s.db.QueryContext(ctx, `
-			SELECT (listened_at / 3600) * 3600 AS hour_bucket, COUNT(*) AS listen_count
+			SELECT (listened_at / 900) * 900 AS hour_bucket, COUNT(*) AS listen_count
 			FROM listens
 			WHERE listened_at >= ? AND listened_at < ?
 			GROUP BY hour_bucket`,
@@ -77,11 +77,12 @@ func (s *Sqlite) GetListenActivity(ctx context.Context, opts db.ListenActivityOp
 			return nil, err
 		}
 
-		// Convert the UTC hour block to a Go time object localized to the user's timezone
+		// Convert the UTC 15-minute block to the user's timezone. Every UTC offset is a multiple
+		// of 15 minutes, so a block never straddles two local days.
 		t := time.Unix(hourUnix, 0).In(loc)
 
-		// Strip the hours/minutes/seconds to collapse it into a pure calendar day
-		day := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
+		// Collapse it into its calendar day. StartOfDay also handles days without a midnight.
+		day := db.StartOfDay(t.Year(), t.Month(), t.Day(), loc)
 
 		countsByDay[day] += count
 	}

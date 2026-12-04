@@ -4,6 +4,7 @@ import CardHeader from "./primitives/CardHeader";
 import {
   formatTimeListened,
   TIME_UNIT_HINT,
+  timeUnitLabel,
   useTimeUnit,
 } from "~/hooks/useTimeUnit";
 
@@ -36,6 +37,7 @@ export default function AllTimeStats() {
   }
 
   const numberClasses = "header-font font-bold text-xl";
+  const timeListened = formatTimeListened(data.minutes_listened, timeUnit);
 
   return (
     <div>
@@ -49,11 +51,9 @@ export default function AllTimeStats() {
               title={TIME_UNIT_HINT}
               className="cursor-pointer text-left"
             >
-              <span className={numberClasses}>
-                {formatTimeListened(data.minutes_listened, timeUnit)}
-              </span>{" "}
+              <span className={numberClasses}>{timeListened}</span>{" "}
               <span className="underline decoration-dotted underline-offset-4 decoration-(--color-fg-tertiary) capitalize">
-                {timeUnit}
+                {timeUnitLabel(timeUnit, timeListened)}
               </span>
             </button>
           </div>

@@ -1,0 +1,6 @@
+# Local build artifacts: keep local image builds identical to CI builds from a clean checkout.
+.git
+client/node_modules
+client/build
+client/.react-router
+docs/node_modules

@@ -213,13 +213,14 @@ func (s *Sqlite) GetActiveDays(ctx context.Context, tz *time.Location) (int, err
 	now := time.Now()
 	eodUnix := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, tz).Unix()
 
+	// Undated listens are not a day of activity, see db.UndatedListenCutoff.
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT (listened_at / 86400) * 86400 AS day_bucket,
        	COUNT(*) AS listen_count
 		FROM listens
-		WHERE listened_at <= ?
+		WHERE listened_at >= ? AND listened_at <= ?
 		GROUP BY day_bucket
-		ORDER BY day_bucket DESC`, eodUnix)
+		ORDER BY day_bucket DESC`, db.UndatedListenCutoff, eodUnix)
 
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("GetListenStreak: %w", err)

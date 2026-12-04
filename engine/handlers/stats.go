@@ -31,6 +31,14 @@ type statsStore interface {
 	db.ArtistStore
 }
 
+// ratio returns n/d, or 0 when d is 0: a NaN or infinite value can't be encoded as JSON.
+func ratio(n, d int64) float32 {
+	if d == 0 {
+		return 0
+	}
+	return float32(n) / float32(d)
+}
+
 func StatsHandler(store statsStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		l := logger.FromContext(r.Context())
@@ -102,6 +110,22 @@ func StatsHandler(store statsStore) http.HandlerFunc {
 			return
 		}
 
+		// Undated listens all fall on 1970-01-01, which would inflate the daily average, so they are
+		// left out of it, like they are left out of the active days (see db.UndatedListenCutoff).
+		datedListens := listens
+		if t1, t2 := db.TimeframeToTimeRange(tf); t1.Unix() < db.UndatedListenCutoff {
+			datedListens, err = store.CountListens(r.Context(), db.Timeframe{
+				FromUnix: db.UndatedListenCutoff,
+				ToUnix:   t2.Unix(),
+				Timezone: tf.Timezone,
+			})
+			if err != nil {
+				l.Err(err).Msg("StatsHandler: Failed to fetch dated listen count")
+				utils.WriteError(w, "failed to get listens: "+err.Error(), http.StatusInternalServerError)
+				return
+			}
+		}
+
 		l.Debug().Msg("StatsHandler: Successfully fetched statistics")
 
 		resp := &StatsResponse{
@@ -111,9 +135,9 @@ func StatsHandler(store statsStore) http.HandlerFunc {
 			ArtistCount:     artists,
 			MinutesListened: timeListenedS / 60,
 			DaysActive:      activeDays,
-			AvgDailyPlays:   float32(listens) / float32(activeDays),
-			TracksPerArtist: float32(tracks) / float32(artists),
-			AlbumsPerArtist: float32(albums) / float32(artists),
+			AvgDailyPlays:   ratio(datedListens, int64(activeDays)),
+			TracksPerArtist: ratio(tracks, artists),
+			AlbumsPerArtist: ratio(albums, artists),
 			LongestStreak:   longestStreak,
 		}
 

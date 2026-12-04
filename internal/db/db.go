@@ -83,6 +83,7 @@ type ListenStore interface {
 	GetActiveDays(ctx context.Context, tz *time.Location) (int, error)
 	GetListenStreak(ctx context.Context, opts ListenActivityOpts) (int, error)
 	GetLongestListenStreak(ctx context.Context, opts ListenActivityOpts) (int, error)
+	GetListeningHabits(ctx context.Context, timeframe Timeframe) (*ListeningHabits, error)
 }
 
 type UserStore interface {

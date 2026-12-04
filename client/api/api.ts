@@ -350,6 +350,14 @@ type MissingImagesResponse = {
   total: number;
   items: MissingImageItem[];
 };
+type HabitBucket = {
+  listens: number;
+  seconds: number; // 0 when the tracks' durations are unknown
+};
+type ListeningHabits = {
+  by_hour: HabitBucket[]; // 24 entries, index 0 = 00:00 to 00:59 local time
+  by_weekday: HabitBucket[]; // 7 entries, index 0 = Sunday
+};
 type ImageList = {
   xs: string;
   small: string;
@@ -521,4 +529,6 @@ export type {
   ImageList,
   MissingImageItem,
   MissingImagesResponse,
+  HabitBucket,
+  ListeningHabits,
 };

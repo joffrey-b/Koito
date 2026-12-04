@@ -33,7 +33,7 @@ Full details are in the [configuration reference](docs/src/content/docs/referenc
 
 None of them changes the database. Issue numbers refer to the upstream repository.
 
-- **Better cover art** ([#306](https://github.com/gabehf/Koito/issues/306)): when an album isn't found under its exact title, it is searched again without edition labels such as "(EP)", "- Single", "(Deluxe Edition)" or "(Remastered 2011)". Deezer's blank placeholder pictures are no longer saved as artist images.
+- **Better cover art** ([#306](https://github.com/gabehf/Koito/issues/306)): the Deezer search by artist and album, which never returned results, is fixed. An album not found under its exact title is searched again without edition labels such as "(EP)", "- Single", "(Deluxe Edition)" or "(Remastered 2011)", and Deezer's blank placeholder pictures are no longer saved as artist images.
 - **Search images again** ([#333](https://github.com/gabehf/Koito/issues/333)): a "Search again" button in the image dialog of albums and artists.
 - **Missing images** ([#344](https://github.com/gabehf/Koito/issues/344)): a settings tab listing the albums and artists without an image, most played first, with a button to search for each one or all of them.
 - **A day's listens** ([#304](https://github.com/gabehf/Koito/issues/304)): click a day in an activity grid to see what you listened to that day.

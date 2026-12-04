@@ -10,7 +10,13 @@ import DeleteModal from "~/components/modals/DeleteModal";
 import EditModal from "~/components/modals/EditModal/EditModal";
 import AddListenModal from "~/components/modals/AddListenModal";
 import MbzIcon from "~/components/icons/MbzIcon";
-import { timeListenedString, formatDate, formatDateTime } from "~/utils/utils";
+import { formatDate, formatDateTime } from "~/utils/utils";
+import {
+  formatTimeListened,
+  TIME_UNIT_HINT,
+  timeUnitLabel,
+  useTimeUnit,
+} from "~/hooks/useTimeUnit";
 import { Link } from "react-router";
 import useWindowWidth from "~/hooks/useWindowWidth";
 
@@ -49,6 +55,11 @@ export default function MediaLayout(props: Props) {
   const [renameModalOpen, setRenameModalOpen] = useState(false);
   const [addListenModalOpen, setAddListenModalOpen] = useState(false);
   const { user, dateFormat, clockFormat } = useAppContext();
+  const [timeUnit, cycleTimeUnit] = useTimeUnit();
+  const timeListened = formatTimeListened(
+    Math.floor(props.timeListened / 60),
+    timeUnit,
+  );
 
   useEffect(() => {
     average(props.img.xs, { amount: 1 }).then((color) => {
@@ -124,9 +135,18 @@ export default function MediaLayout(props: Props) {
                 </p>
               )}
               {props.timeListened !== 0 && (
-                <p title={Math.floor(props.timeListened / 60 / 60) + " hours"}>
-                  {timeListenedString(props.timeListened)}
-                </p>
+                <button
+                  type="button"
+                  onClick={cycleTimeUnit}
+                  title={TIME_UNIT_HINT}
+                  className="cursor-pointer text-left"
+                >
+                  {timeListened}{" "}
+                  <span className="underline decoration-dotted underline-offset-4 decoration-(--color-fg-tertiary)">
+                    {timeUnitLabel(timeUnit, timeListened)}
+                  </span>{" "}
+                  listened
+                </button>
               )}
               {props.firstListen > 0 && (
                 <p title={formatDateTime(new Date(props.firstListen * 1000), dateFormat, clockFormat)}>

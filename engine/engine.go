@@ -218,7 +218,6 @@ func Run(
 	mux.Use(middleware.WithRequestID)
 	mux.Use(middleware.Logger(l))
 	mux.Use(chimiddleware.Recoverer)
-	mux.Use(chimiddleware.RealIP)
 	bindRoutes(mux, &ready, store, mbzC)
 
 	httpServer := &http.Server{

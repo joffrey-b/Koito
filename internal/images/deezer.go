@@ -3,7 +3,6 @@ package images
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -166,8 +165,21 @@ func findAlbumCover(albums []DeezerAlbum, title string, ignoreEdition bool) stri
 	return ""
 }
 
+// pickAlbumCover chooses a cover among the results of an album search: an exact title match first
+// and then, when the search was restricted to the album's artist, a match ignoring edition
+// qualifiers on both sides, so "Abbey Road" matches "Abbey Road (Remastered 2009)" and the
+// reverse. A search by title alone only accepts exact matches, as its results can be anyone's.
+func pickAlbumCover(albums []DeezerAlbum, title string, sameArtist bool) string {
+	if img := findAlbumCover(albums, title, false); img != "" || !sameArtist {
+		return img
+	}
+	return findAlbumCover(albums, cleanAlbumTitle(title), true)
+}
+
 // GetArtistImages returns the picture of the first Deezer artist whose name matches one of the
 // aliases. Deezer's placeholder picture, served for artists without one, counts as no picture.
+// When the best match by name has no picture, other artists of the same name are not tried: they
+// are likely different artists, and a wrong picture is worse than none, as it is never replaced.
 func (c *DeezerClient) GetArtistImages(ctx context.Context, aliases []string) (string, error) {
 	l := logger.FromContext(ctx)
 
@@ -193,23 +205,24 @@ func (c *DeezerClient) GetArtistImages(ctx context.Context, aliases []string) (s
 			return v.PictureXL, nil
 		}
 	}
-	return "", errors.New("GetArtistImages: artist image not found")
+	return "", fmt.Errorf("GetArtistImages: %w", ErrImageNotFound)
 }
 
 // GetAlbumImages looks for an album cover on Deezer, from the most to the least specific search:
-//  1. each artist with the exact album title;
-//  2. each artist with the album title stripped of edition qualifiers such as "(EP)";
-//  3. the exact album title alone.
+//  1. each artist with the album title;
+//  2. each artist with the album title stripped of edition qualifiers such as "(EP)", as Deezer
+//     often finds nothing for a title with a qualifier it doesn't use;
+//  3. the album title alone, accepting only an exact title.
 func (c *DeezerClient) GetAlbumImages(ctx context.Context, artists []string, album string) (string, error) {
 	l := logger.FromContext(ctx)
 	l.Debug().Msgf("Finding album image for %s from artist(s) %v", album, artists)
 
-	search := func(query, title string, ignoreEdition bool) (string, error) {
+	search := func(query, title string, sameArtist bool) (string, error) {
 		resp := new(DeezerAlbumResponse)
 		if err := c.getEntity(ctx, fmt.Sprintf(albumImageEndpoint, url.QueryEscape(query)), resp); err != nil {
 			return "", fmt.Errorf("GetAlbumImages: %w", err)
 		}
-		img := findAlbumCover(resp.Data, title, ignoreEdition)
+		img := pickAlbumCover(resp.Data, title, sameArtist)
 		if img != "" {
 			l.Debug().Msgf("Found album images for %s: %v", album, img)
 		}
@@ -217,7 +230,7 @@ func (c *DeezerClient) GetAlbumImages(ctx context.Context, artists []string, alb
 	}
 
 	for _, artist := range artists {
-		if img, err := search(deezerAlbumQuery(artist, album), album, false); err != nil || img != "" {
+		if img, err := search(deezerAlbumQuery(artist, album), album, true); err != nil || img != "" {
 			return img, err
 		}
 	}
@@ -234,5 +247,5 @@ func (c *DeezerClient) GetAlbumImages(ctx context.Context, artists []string, alb
 		return img, err
 	}
 
-	return "", errors.New("GetAlbumImages: album image not found")
+	return "", fmt.Errorf("GetAlbumImages: %w", ErrImageNotFound)
 }

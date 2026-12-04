@@ -13,7 +13,7 @@ import (
 // total number of albums without an image.
 func (s *Sqlite) AlbumsMissingImages(ctx context.Context, limit int) ([]db.MissingImageItem, int64, error) {
 	var total int64
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM releases WHERE image IS NULL`).Scan(&total); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM releases_with_title WHERE image IS NULL`).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("AlbumsMissingImages: count: %w", err)
 	}
 
@@ -49,7 +49,7 @@ func (s *Sqlite) AlbumsMissingImages(ctx context.Context, limit int) ([]db.Missi
 // the total number of artists without an image.
 func (s *Sqlite) ArtistsMissingImages(ctx context.Context, limit int) ([]db.MissingImageItem, int64, error) {
 	var total int64
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM artists WHERE image IS NULL`).Scan(&total); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM artists_with_name WHERE image IS NULL`).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("ArtistsMissingImages: count: %w", err)
 	}
 

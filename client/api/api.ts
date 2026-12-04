@@ -429,7 +429,7 @@ type Ranked<T> = {
   rank: number;
 };
 type ListenActivityItem = {
-  start_time: Date;
+  start_time: string; // RFC 3339, the start of the day in the server's timezone
   listens: number;
 };
 type ListenActivityResponse = {

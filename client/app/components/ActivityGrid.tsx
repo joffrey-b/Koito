@@ -88,10 +88,14 @@ export default function ActivityGrid({
 
   // Build a lookup from normalized date key → listen count
   const listenMap = new Map<string, number>();
+  // The same key → the day as the server counted it (YYYY-MM-DD). start_time is the server's
+  // local midnight, so its date part is that day even when the browser's timezone differs.
+  const serverDayMap = new Map<string, string>();
   for (const item of data.activity) {
     const d = new Date(item.start_time);
     const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
     listenMap.set(key, item.listens);
+    serverDayMap.set(key, item.start_time.slice(0, 10));
   }
 
   // Map day name → Intl firstDay integer (1=Mon … 7=Sun)
@@ -121,14 +125,24 @@ export default function ActivityGrid({
     gridStart.getDate() - daysSinceMonday - (NUM_WEEKS - 1) * 7,
   );
 
-  const cells: { date: Date; listens: number; isFuture: boolean }[] = [];
+  const cells: {
+    date: Date;
+    listens: number;
+    isFuture: boolean;
+    serverDay?: string;
+  }[] = [];
   for (let col = 0; col < NUM_WEEKS; col++) {
     for (let row = 0; row < 7; row++) {
       const date = new Date(gridStart);
       date.setDate(date.getDate() + col * 7 + row);
       const isFuture = date > today;
       const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-      cells.push({ date, listens: listenMap.get(key) ?? 0, isFuture });
+      cells.push({
+        date,
+        listens: listenMap.get(key) ?? 0,
+        isFuture,
+        serverDay: serverDayMap.get(key),
+      });
     }
   }
 
@@ -138,13 +152,11 @@ export default function ActivityGrid({
     cells.splice(0, 10 * 7);
   }
 
-  // Links a day to its listens, keeping the artist/album/track filter of this grid. The date is
-  // the cell's local calendar day; the server reads it in the same timezone it grouped days in.
-  const dayListensLink = (date: Date) => {
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const params = new URLSearchParams({
-      date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
-    });
+  // Links a day to its listens, keeping the artist/album/track filter of this grid. serverDay is
+  // the day as the server counted it, and the server reads date= in that same timezone, so the
+  // listed listens are the ones counted in the cell.
+  const dayListensLink = (serverDay: string) => {
+    const params = new URLSearchParams({ date: serverDay });
     if (artistId) params.set("artist_id", String(artistId));
     if (albumId) params.set("album_id", String(albumId));
     if (trackId) params.set("track_id", String(trackId));
@@ -194,9 +206,9 @@ export default function ActivityGrid({
                       cell.listens
                     } plays`}
                   >
-                    {cell.listens > 0 ? (
+                    {cell.listens > 0 && cell.serverDay ? (
                       <Link
-                        to={dayListensLink(cell.date)}
+                        to={dayListensLink(cell.serverDay)}
                         aria-label={`Listens on ${formatDate(cell.date, dateFormat)}`}
                         style={{
                           display: "inline-block",

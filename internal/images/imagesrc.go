@@ -3,6 +3,7 @@ package images
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -32,6 +33,10 @@ type ImageSourceOpts struct {
 
 var once sync.Once
 var imgsrc ImageSource
+
+// ErrImageNotFound means a source was searched and had no image. Any other error from a lookup
+// means a source could not be searched, for example because it was unreachable or rate limited.
+var ErrImageNotFound = errors.New("image not found")
 
 type ArtistImageOpts struct {
 	Aliases []string
@@ -81,6 +86,9 @@ func GetArtistImage(ctx context.Context, opts ArtistImageOpts) (string, error) {
 	if len(opts.Aliases) == 0 {
 		return "", nil
 	}
+	// When nothing is found, a Deezer failure is returned so callers can tell it from a miss.
+	// Subsonic and Last.fm don't distinguish the two, so their errors count as misses.
+	var sourceErr error
 	if imgsrc.subsonicEnabled {
 		img, err := imgsrc.subsonicC.GetArtistImage(ctx, opts.MBID, opts.Aliases[0])
 		if err != nil {
@@ -95,6 +103,9 @@ func GetArtistImage(ctx context.Context, opts ArtistImageOpts) (string, error) {
 		img, err := imgsrc.deezerC.GetArtistImages(ctx, opts.Aliases)
 		if err != nil {
 			l.Debug().Err(err).Msg("GetArtistImage: Could not find artist image from Deezer")
+			if !errors.Is(err, ErrImageNotFound) {
+				sourceErr = err
+			}
 		} else if img != "" {
 			return img, nil
 		}
@@ -111,7 +122,7 @@ func GetArtistImage(ctx context.Context, opts ArtistImageOpts) (string, error) {
 	} else {
 		l.Debug().Msg("GetArtistImage: LastFM image fetching is disabled")
 	}
-	return "", nil
+	return "", sourceErr
 }
 
 var caaClient = &http.Client{Timeout: 10 * time.Second}

@@ -208,32 +208,46 @@ func (s *Sqlite) GetListenStreak(ctx context.Context, opts db.ListenActivityOpts
 	return streak, nil
 }
 
-func (s *Sqlite) GetActiveDays(ctx context.Context, tz *time.Location) (int, error) {
+// GetActiveDays counts the calendar days, in the timeframe's timezone, with at least one listen in
+// the timeframe. Listens are grouped into 15-minute UTC buckets, which each fall within a single
+// local day whatever the timezone (see habitBucketSeconds), then converted to local dates.
+// Undated listens are not a day of activity (see db.UndatedListenCutoff).
+func (s *Sqlite) GetActiveDays(ctx context.Context, tf db.Timeframe) (int, error) {
+	t1, t2 := db.TimeframeToTimeRange(tf)
+	loc := tf.Timezone
+	if loc == nil {
+		loc = time.UTC
+	}
+	from := max(t1.Unix(), db.UndatedListenCutoff)
 
-	now := time.Now()
-	eodUnix := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, tz).Unix()
-
-	// Undated listens are not a day of activity, see db.UndatedListenCutoff.
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT (listened_at / 86400) * 86400 AS day_bucket,
-       	COUNT(*) AS listen_count
+		SELECT DISTINCT (listened_at / ?) * ?
 		FROM listens
-		WHERE listened_at >= ? AND listened_at <= ?
-		GROUP BY day_bucket
-		ORDER BY day_bucket DESC`, db.UndatedListenCutoff, eodUnix)
-
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("GetListenStreak: %w", err)
+		WHERE listened_at BETWEEN ? AND ?`,
+		habitBucketSeconds, habitBucketSeconds, from, t2.Unix())
+	if err != nil {
+		return 0, fmt.Errorf("GetActiveDays: %w", err)
 	}
 	defer rows.Close()
 
-	count := 0
-
-	for rows.Next() {
-		count++
+	type day struct {
+		year  int
+		month time.Month
+		day   int
 	}
-
-	return count, nil
+	days := make(map[day]struct{})
+	for rows.Next() {
+		var bucket int64
+		if err := rows.Scan(&bucket); err != nil {
+			return 0, fmt.Errorf("GetActiveDays: scan: %w", err)
+		}
+		local := time.Unix(bucket, 0).In(loc)
+		days[day{local.Year(), local.Month(), local.Day()}] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("GetActiveDays: %w", err)
+	}
+	return len(days), nil
 }
 
 func (s *Sqlite) GetLongestListenStreak(ctx context.Context, opts db.ListenActivityOpts) (int, error) {

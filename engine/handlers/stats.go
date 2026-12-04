@@ -96,7 +96,7 @@ func StatsHandler(store statsStore) http.HandlerFunc {
 			return
 		}
 
-		activeDays, err := store.GetActiveDays(r.Context(), tf.Timezone)
+		activeDays, err := store.GetActiveDays(r.Context(), tf)
 		if err != nil {
 			l.Err(err).Msg("StatsHandler: Failed to fetch active days")
 			utils.WriteError(w, "failed to get active days: "+err.Error(), http.StatusInternalServerError)

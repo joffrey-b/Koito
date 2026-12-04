@@ -62,16 +62,17 @@ export default function ChartLayout<T>({
     month: "long",
     day: "numeric",
   });
-  const dateMatch = date?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const dayLabel = dateMatch
-    ? longDateFormatter.format(
-        new Date(
-          Number(dateMatch[1]),
-          Number(dateMatch[2]) - 1,
-          Number(dateMatch[3]),
-        ),
-      )
-    : null;
+  // The server ignores an invalid date, so only a real calendar day gets a label: new Date() would
+  // turn 2026-02-30 into March 2.
+  const dayLabel = (() => {
+    const m = date?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const [y, mo, d] = [Number(m[1]), Number(m[2]) - 1, Number(m[3])];
+    const day = new Date(y, mo, d);
+    const valid =
+      day.getFullYear() === y && day.getMonth() === mo && day.getDate() === d;
+    return valid ? longDateFormatter.format(day) : null;
+  })();
   // The listens of a single day get the date as their heading instead of "Last Played".
   const isDayOfListens = dayLabel !== null && title === "Last Played";
   const heading = isDayOfListens ? dayLabel : title;
@@ -252,7 +253,7 @@ export default function ChartLayout<T>({
         <h1>{heading}</h1>
         <div className="flex flex-col items-start lg:flex-row sm:items-start gap-2 sm:gap-4">
           <PeriodSelector
-            current={date ? "" : period}
+            current={dayLabel ? "" : period}
             setter={handleSetPeriod}
             disableCache
           />

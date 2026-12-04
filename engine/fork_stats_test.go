@@ -18,7 +18,12 @@ import (
 // getAllTimeStats bypasses the stats cache with a unique, otherwise ignored, query parameter.
 func getAllTimeStats(t *testing.T) handlers.StatsResponse {
 	t.Helper()
-	resp, err := http.Get(fmt.Sprintf("%s/apis/web/v1/stats?period=all_time&nocache=%d", host(), time.Now().UnixNano()))
+	return getStats(t, "period=all_time")
+}
+
+func getStats(t *testing.T, query string) handlers.StatsResponse {
+	t.Helper()
+	resp, err := http.Get(fmt.Sprintf("%s/apis/web/v1/stats?%s&nocache=%d", host(), query, time.Now().UnixNano()))
 	require.NoError(t, err)
 	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
@@ -64,4 +69,34 @@ func TestStatsIgnoreUndatedListens(t *testing.T) {
 	assert.EqualValues(t, 5, onlyUndated.ListenCount)
 	assert.EqualValues(t, 0, onlyUndated.DaysActive)
 	assert.EqualValues(t, 0, onlyUndated.AvgDailyPlays)
+}
+
+// Active days are calendar days in the user's timezone, counted within the requested timeframe.
+func TestStatsActiveDays(t *testing.T) {
+	truncateTestData(t)
+	t.Run("Submit Listens", doSubmitListens)
+	require.NoError(t, store.Exec(`DELETE FROM listens`))
+
+	// 22:30 and 23:30 UTC on 10 March: one UTC day, but 23:30 and 00:30 in Paris.
+	late := time.Date(2026, 3, 10, 22, 30, 0, 0, time.UTC)
+	later := late.Add(time.Hour)
+	// A week later, outside the window queried below.
+	nextWeek := late.AddDate(0, 0, 7)
+	for _, ts := range []time.Time{late, later, nextWeek} {
+		require.NoError(t, store.Exec(`
+			INSERT INTO listens (track_id, listened_at, user_id)
+			SELECT id, ?, 1 FROM tracks ORDER BY id LIMIT 1`, ts.Unix()))
+	}
+
+	assert.Equal(t, 2, getStats(t, "period=all_time&tz=UTC").DaysActive)
+	paris := getStats(t, "period=all_time&tz=Europe/Paris")
+	assert.Equal(t, 3, paris.DaysActive)
+	assert.EqualValues(t, 1, paris.AvgDailyPlays)
+
+	// Only the first week: 2 listens on 1 UTC day, not divided by every active day ever.
+	window := fmt.Sprintf("from=%d&to=%d&tz=UTC", late.Add(-time.Hour).Unix(), late.AddDate(0, 0, 3).Unix())
+	week := getStats(t, window)
+	assert.EqualValues(t, 2, week.ListenCount)
+	assert.Equal(t, 1, week.DaysActive)
+	assert.EqualValues(t, 2, week.AvgDailyPlays)
 }

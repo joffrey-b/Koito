@@ -37,6 +37,25 @@ func TestCleanAlbumTitle(t *testing.T) {
 	}
 }
 
+func TestPickAlbumCover(t *testing.T) {
+	results := []DeezerAlbum{
+		{Title: "Abbey Road (Remastered 2009)", CoverXL: "https://cdn-images.dzcdn.net/images/cover/remaster/1.jpg"},
+		{Title: "Abbey Road (Super Deluxe Edition)", CoverXL: "https://cdn-images.dzcdn.net/images/cover/deluxe/1.jpg"},
+	}
+	// Only Deezer's title has an edition qualifier: matched in an artist search...
+	assert.Equal(t, "https://cdn-images.dzcdn.net/images/cover/remaster/1.jpg", pickAlbumCover(results, "Abbey Road", true))
+	// ...but not in a search by title alone, whose results can belong to any artist.
+	assert.Equal(t, "", pickAlbumCover(results, "Abbey Road", false))
+
+	// An exact title wins over an edition match, even when it comes later in the results.
+	withExact := append(results, DeezerAlbum{Title: "Abbey Road", CoverXL: "https://cdn-images.dzcdn.net/images/cover/exact/1.jpg"})
+	assert.Equal(t, "https://cdn-images.dzcdn.net/images/cover/exact/1.jpg", pickAlbumCover(withExact, "Abbey Road", true))
+	assert.Equal(t, "https://cdn-images.dzcdn.net/images/cover/exact/1.jpg", pickAlbumCover(withExact, "Abbey Road", false))
+
+	// Both sides have a qualifier.
+	assert.Equal(t, "https://cdn-images.dzcdn.net/images/cover/remaster/1.jpg", pickAlbumCover(results, "Abbey Road (EP)", true))
+}
+
 func TestDeezerAlbumQuery(t *testing.T) {
 	// Deezer returns no results without the space between the fields.
 	assert.Equal(t, `artist:"Daft Punk" album:"Discovery"`, deezerAlbumQuery("Daft Punk", "Discovery"))

@@ -75,9 +75,10 @@ func RefetchArtistImageHandler(store db.ArtistStore) http.HandlerFunc {
 			return
 		}
 
+		// The artist's name goes first: Subsonic and Last.fm only search the first alias.
 		aliases := []string{artist.Name}
-		if rows, err := store.GetAllArtistAliases(ctx, artistID); err == nil && len(rows) > 0 {
-			aliases = utils.FlattenAliases(rows)
+		if rows, err := store.GetAllArtistAliases(ctx, artistID); err == nil {
+			aliases = utils.UniqueIgnoringCase(append(aliases, utils.FlattenAliases(rows)...))
 		}
 		var mbid uuid.UUID
 		if artist.MbzID != nil {
@@ -106,6 +107,12 @@ func applyRefetchedImage(
 	save func(id uuid.UUID, src string) error,
 ) {
 	if imgURL == "" {
+		if findErr != nil && !errors.Is(findErr, images.ErrImageNotFound) {
+			// A source failed (unreachable, rate limited...): searching again later may succeed.
+			l.Warn().Err(findErr).Msgf("%s: Image sources could not be searched", caller)
+			utils.WriteError(w, "the image sources could not be searched, try again later", http.StatusBadGateway)
+			return
+		}
 		l.Debug().AnErr("reason", findErr).Msgf("%s: No image found", caller)
 		utils.WriteError(w, "no image was found in the enabled image sources", http.StatusNotFound)
 		return

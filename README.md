@@ -37,7 +37,7 @@ None of them changes the database. Issue numbers refer to the upstream repositor
 - **Search images again** ([#333](https://github.com/gabehf/Koito/issues/333)): a "Search again" button in the image dialog of albums and artists.
 - **Missing images** ([#344](https://github.com/gabehf/Koito/issues/344)): a settings tab listing the albums and artists without an image, most played first, with a button to search for each one or all of them.
 - **A day's listens** ([#304](https://github.com/gabehf/Koito/issues/304)): click a day in an activity grid to see what you listened to that day.
-- **Listening habits** ([#16](https://github.com/gabehf/Koito/issues/16)): a home page card showing when you listen, by hour of the day and day of the week, in minutes or plays.
+- **Listening habits** ([#16](https://github.com/gabehf/Koito/issues/16)): a home page card showing when you listen, by hour of the day and day of the week, in minutes or plays, for the period picked on the home page.
 - **Time units** ([#269](https://github.com/gabehf/Koito/issues/269)): click the time listened, in the all-time stats or on an artist, album or track page, to switch between minutes, hours and days.
 - **Undated listens** ([#393](https://github.com/gabehf/Koito/issues/393)): listens imported without a date, stored as January 1st, 1970, still count in totals but no longer distort the days active, the average daily plays and the listening habits.
 - **Fixes**: the all-time stats no longer fail on a fresh install ([#301](https://github.com/gabehf/Koito/issues/301)), days active are counted in your timezone rather than in UTC, and a failed Cover Art Archive request no longer crashes Koito.

@@ -26,6 +26,21 @@ type Datum = {
 
 const header = "Listening habits";
 
+// The card follows the period picked on the home page; its title says which one, as the
+// period selector is far above the card.
+const PERIOD_LABELS: Record<string, string> = {
+  day: "Day",
+  week: "Week",
+  month: "Month",
+  year: "Year",
+  all_time: "All time",
+};
+
+function cardTitle(period: string): string {
+  const label = PERIOD_LABELS[period];
+  return label ? `${header} · ${label}` : header;
+}
+
 // Indexed like JavaScript's and Go's weekdays: 0 is Sunday.
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WEEKDAY_LONG = [
@@ -185,11 +200,11 @@ export default function ListeningHabits({ period }: Props) {
   const cardClasses = "w-full min-w-[350px] max-w-[750px]";
 
   if (isPending) {
-    return <ListeningHabitsSkeleton />;
+    return <ListeningHabitsSkeleton period={period} />;
   } else if (isError) {
     return (
       <div className={cardClasses}>
-        <CardHeader isOffset>{header}</CardHeader>
+        <CardHeader isOffset>{cardTitle(period)}</CardHeader>
         <p className="error ml-6 mt-4">Error: {error.message}</p>
       </div>
     );
@@ -199,7 +214,7 @@ export default function ListeningHabits({ period }: Props) {
   if (totalListens === 0) {
     return (
       <div className={cardClasses}>
-        <CardHeader isOffset>{header}</CardHeader>
+        <CardHeader isOffset>{cardTitle(period)}</CardHeader>
         <p className="ml-6 mt-6">Nothing to show</p>
       </div>
     );
@@ -238,7 +253,7 @@ export default function ListeningHabits({ period }: Props) {
   return (
     <div className={`flex flex-col items-start ${cardClasses}`}>
       <div className="flex w-full items-baseline justify-between">
-        <CardHeader isOffset>{header}</CardHeader>
+        <CardHeader isOffset>{cardTitle(period)}</CardHeader>
         {hasDurations && (
           <div className="flex gap-1 text-[12px] mr-2">
             {(["minutes", "plays"] as Metric[]).map((m) => (
@@ -268,10 +283,10 @@ export default function ListeningHabits({ period }: Props) {
   );
 }
 
-function ListeningHabitsSkeleton() {
+function ListeningHabitsSkeleton({ period }: Props) {
   return (
     <div className="flex flex-col items-start w-full min-w-[350px] max-w-[750px]">
-      <CardHeader isOffset>{header}</CardHeader>
+      <CardHeader isOffset>{cardTitle(period)}</CardHeader>
       <div className="flex flex-col md:flex-row gap-6 w-full p-6 card">
         <div className="flex-[3] h-[160px] bg rounded-(--border-radius) animate-pulse" />
         <div className="flex-[2] h-[160px] bg rounded-(--border-radius) animate-pulse" />

@@ -26,6 +26,28 @@ If the environment variable is defined without **and** with the suffix at the sa
 - Default: `yuu`
 - Description: The lowercase name of the default theme to be used by the client. Overridden if a user picks a theme in the theme switcher.
 
+##### KOITO_DATE_FORMAT
+
+- Default: Browser locale
+- Description: The date format to use when displaying dates. Must use the `DD`, `MM`, and `YYYY` tokens each exactly once, separated by `/`, `-`, or `.`. When not set, the browser locale determines the format.
+- Example: `DD/MM/YYYY` produces `21/04/2026`
+
+##### KOITO_CLOCK_FORMAT
+
+- Default: Browser locale
+- Description: The clock format to use when displaying times. Accepted values are `12h` and `24h`. When not set, the browser locale determines the format.
+
+##### KOITO_WEEK_START
+
+- Default: Browser locale
+- Description: The first day of the week to use in the activity grid. Accepted values are `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`, and `Sunday`. When not set, the browser locale determines the first day (falls back to Monday in Firefox).
+- Example: `Monday` for most European locales
+
+##### KOITO_CALENDAR_PERIODS
+
+- Default: `false`, which keeps the existing rolling-window behavior (last 24 hours, last 7 days, last month, last year) exactly as-is.
+- Description: When set to `true`, the `day`, `week`, `month`, and `year` period options (used for top tracks/albums/artists and similar stats) are anchored to calendar boundaries instead: since midnight today, since the start of the current week, since the 1st of the current month, since January 1st of the current year. `all_time` is unaffected in either mode. The week start day used for the `week` period follows `KOITO_WEEK_START` if set, otherwise the browser's detected locale week start, otherwise Monday.
+
 ##### KOITO_LOGIN_GATE
 
 - Default: `false`

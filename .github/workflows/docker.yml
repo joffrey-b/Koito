@@ -1,39 +1,54 @@
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
-# GitHub recommends pinning actions to a commit SHA.
-# To get a newer version, you will need to update the SHA.
-# You can also reference a tag or branch, but the action may change without warning.
+# Builds the Docker image and publishes it to GitHub Container Registry:
+#   ghcr.io/<owner>/koito
+#
+# Tags:
+#   latest, main, sha-<commit>  every push to main, plus a weekly rebuild
+#                               that picks up Alpine security patches
+#   <version>, <major.minor>    when a tag like v1.2.3 is pushed
+#   (nothing is published for pull requests: they are built and tested only)
+#
+# Each architecture is built on its own native runner and the image is started
+# and health-checked there before anything is published, so a broken image
+# never reaches a tag people pull.
 
 name: Publish Docker image
 
 on:
   push:
-    tags:
-      - "v*"
     branches:
       - main
+    tags:
+      - "v*"
     paths-ignore:
       - "docs/**"
       - "README.md"
       - ".env.example"
   pull_request:
     branches:
-      - "main"
-
+      - main
+  schedule:
+    - cron: "0 4 * * 1" # Mondays 04:00 UTC
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/koito
 
 jobs:
   test:
     name: Go Test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
@@ -42,79 +57,175 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libvips-dev
 
-      - name: Verify libvips install
-        run: vips --version
-
       - name: Build
         run: go build -v ./...
 
       - name: Test
-        uses: robherley/go-test-action@v0
+        run: go test ./...
 
-  push_to_registry:
-    name: Push Docker image to Docker Hub (release)
-    if: startsWith(github.ref, 'refs/tags/')
+  build:
+    name: Build and check (${{ matrix.arch }})
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_TOKEN }}
+      - uses: actions/checkout@v7
+
+      - name: Work out the version shown in the app
+        id: version
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) v="$GITHUB_REF_NAME" ;;
+            refs/pull/*)  v="pr-${{ github.event.pull_request.number }}" ;;
+            *)            v="main-${GITHUB_SHA::7}" ;;
+          esac
+          echo "value=$v" >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
+
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: gabehf/koito
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
-          flavor: |
-            prefix=v
-      - name: Build and push release image
-        id: push
-        uses: docker/build-push-action@v6
+          images: ${{ env.IMAGE }}
+
+      - name: Build image
+        uses: docker/build-push-action@v7
         with:
           context: .
-          file: ./Dockerfile
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          tags: koito:ci
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            KOITO_VERSION=${{ steps.meta.outputs.version }}
-          platforms: linux/amd64,linux/arm64
+            KOITO_VERSION=${{ steps.version.outputs.value }}
+          # The weekly rebuild skips the cache so updated Alpine packages
+          # are actually installed.
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
 
-  push_dev:
-    name: Push Docker image (dev branch)
-    if: github.ref == 'refs/heads/main'
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+      - name: Start the image and check it works
+        run: |
+          docker run -d --name koito -p 4110:4110 \
+            -e KOITO_DATE_FORMAT=DD/MM/YYYY \
+            -e KOITO_CLOCK_FORMAT=24h \
+            -e KOITO_WEEK_START=Monday \
+            -e KOITO_CALENDAR_PERIODS=true \
+            koito:ci
+          healthy=false
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:4110/apis/web/v1/health >/dev/null 2>&1; then
+              healthy=true
+              break
+            fi
+            sleep 2
+          done
+          docker logs koito
+          if [ "$healthy" != true ]; then
+            echo "::error::Koito did not become healthy"
+            exit 1
+          fi
+          curl -fsS http://localhost:4110/apis/web/v1/config | tee /dev/stderr | grep -q '"date_format":"DD/MM/YYYY"'
+          curl -fsS -o /dev/null http://localhost:4110/
+          echo "Koito started and answered on ${{ matrix.arch }}"
 
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
         with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build and push dev image
-        uses: docker/build-push-action@v6
+      # Same inputs as "Build image", so this is served entirely from the
+      # build cache: it pushes the image that was just checked.
+      - name: Push image by digest
+        if: github.event_name != 'pull_request'
+        id: push
+        uses: docker/build-push-action@v7
         with:
           context: .
-          file: ./Dockerfile
-          push: true
-          tags: |
-            gabehf/koito:dev
-            gabehf/koito:dev-${{ github.sha }}
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            KOITO_VERSION=dev
-          platforms: linux/amd64,linux/arm64
+            KOITO_VERSION=${{ steps.version.outputs.value }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Save digest
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          digest="${{ steps.push.outputs.digest }}"
+          touch "$RUNNER_TEMP/digests/${digest#sha256:}"
+
+      - name: Upload digest
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: digests-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish tags
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digests-*
+          merge-multiple: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=branch
+            type=sha,prefix=sha-,format=short,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: Create multi-architecture tags
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf '${{ env.IMAGE }}@sha256:%s ' *)
+
+      - name: Show published image
+        run: docker buildx imagetools inspect "${{ env.IMAGE }}:${{ steps.meta.outputs.version }}"

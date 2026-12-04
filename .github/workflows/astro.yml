@@ -1,13 +1,8 @@
 name: Deploy to GitHub Pages
 
+# Manual only in this fork: the docs site at koito.io is upstream's, and this
+# repository has no GitHub Pages site set up.
 on:
-  push:
-    tags:
-      - "v*"
-    paths:
-      - "docs/**"
-      - ".github/workflows/**"
-
   workflow_dispatch:
 
 permissions:

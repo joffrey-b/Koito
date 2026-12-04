@@ -502,6 +502,11 @@ type RewindStats = {
   new_tracks: number;
   new_albums: number;
   new_artists: number;
+  // Highlights; absent when there is nothing to show.
+  habits?: ListeningHabits;
+  biggest_day?: { date: string; listens: number; seconds: number }; // date: YYYY-MM-DD
+  best_discovery?: Artist; // listen_count and time_listened are for the period
+  previous?: { minutes_listened: number; plays: number }; // the month or year before
 };
 
 export type {

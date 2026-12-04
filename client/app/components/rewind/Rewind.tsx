@@ -1,13 +1,27 @@
 import { type RewindStats } from "api/api";
 import RewindStatText from "./RewindStatText";
 import { RewindTopItem } from "./RewindTopItem";
+import RewindHighlights from "./RewindHighlights";
+import {
+  formatTimeListened,
+  TIME_UNIT_HINT,
+  timeUnitLabel,
+  useTimeUnit,
+} from "~/hooks/useTimeUnit";
 
 interface Props {
   stats: RewindStats;
   includeTime?: boolean;
+  // The period before this one, e.g. "January 2026" or "2025", for the comparison.
+  previousLabel?: string;
 }
 
+const numberFormatter = new Intl.NumberFormat();
+const count = (n: number) => numberFormatter.format(n);
+
 export default function Rewind(props: Props) {
+  const [timeUnit, cycleTimeUnit] = useTimeUnit();
+
   const artistimg = props.stats.top_artists[0]?.item.image;
   const albumimg = props.stats.top_albums[0]?.item.image;
   const trackimg = props.stats.top_tracks[0]?.item.image;
@@ -18,6 +32,15 @@ export default function Rewind(props: Props) {
   ) {
     return <p>Not enough data exists to create a Rewind for this period :(</p>;
   }
+
+  // Time in the top lists follows the same unit as the time listened below.
+  const topItemTimeUnit = props.includeTime ? timeUnit : undefined;
+  const timeListened = formatTimeListened(
+    props.stats.minutes_listened,
+    timeUnit,
+  );
+  const timeListenedLabel = timeUnitLabel(timeUnit, timeListened);
+
   return (
     <div className="flex flex-col gap-7 card pt-4 sm:pt-6 pb-8 sm:pb-12 px-4 sm:px-8 min-w-[350px]">
       <div className="w-full text-start shrink-0 sm:ml-6">
@@ -45,7 +68,7 @@ export default function Rewind(props: Props) {
         imageSrc={artistimg?.medium}
         items={props.stats.top_artists}
         getLabel={(a) => a.name}
-        includeTime={props.includeTime}
+        timeUnit={topItemTimeUnit}
       />
 
       <RewindTopItem
@@ -53,7 +76,7 @@ export default function Rewind(props: Props) {
         imageSrc={albumimg?.medium}
         items={props.stats.top_albums}
         getLabel={(a) => a.title}
-        includeTime={props.includeTime}
+        timeUnit={topItemTimeUnit}
       />
 
       <RewindTopItem
@@ -61,35 +84,49 @@ export default function Rewind(props: Props) {
         imageSrc={trackimg?.medium}
         items={props.stats.top_tracks}
         getLabel={(t) => t.title}
-        includeTime={props.includeTime}
+        timeUnit={topItemTimeUnit}
+      />
+
+      <RewindHighlights
+        stats={props.stats}
+        timeUnit={timeUnit}
+        previousLabel={props.previousLabel}
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-5">
         <RewindStatText
-          figure={`${props.stats.minutes_listened}`}
-          text="Minutes"
-        />
-        <RewindStatText figure={`${props.stats.unique_tracks}`} text="Tracks" />
-        <RewindStatText
-          figure={`${props.stats.new_tracks}`}
-          text="New tracks"
-        />
-        <RewindStatText figure={`${props.stats.plays}`} text="Plays" />
-        <RewindStatText figure={`${props.stats.unique_albums}`} text="Albums" />
-        <RewindStatText
-          figure={`${props.stats.new_albums}`}
-          text="New albums"
+          figure={timeListened}
+          text={
+            timeListenedLabel.charAt(0).toUpperCase() +
+            timeListenedLabel.slice(1)
+          }
+          onClick={cycleTimeUnit}
+          title={TIME_UNIT_HINT}
         />
         <RewindStatText
-          figure={`${props.stats.avg_plays_per_day.toFixed(1)}`}
+          figure={count(props.stats.unique_tracks)}
+          text="Tracks"
+        />
+        <RewindStatText figure={count(props.stats.new_tracks)} text="New tracks" />
+        <RewindStatText figure={count(props.stats.plays)} text="Plays" />
+        <RewindStatText
+          figure={count(props.stats.unique_albums)}
+          text="Albums"
+        />
+        <RewindStatText figure={count(props.stats.new_albums)} text="New albums" />
+        <RewindStatText
+          figure={props.stats.avg_plays_per_day.toLocaleString(undefined, {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1,
+          })}
           text="Plays / day"
         />
         <RewindStatText
-          figure={`${props.stats.unique_artists}`}
+          figure={count(props.stats.unique_artists)}
           text="Artists"
         />
         <RewindStatText
-          figure={`${props.stats.new_artists}`}
+          figure={count(props.stats.new_artists)}
           text="New artists"
         />
       </div>

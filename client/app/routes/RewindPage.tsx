@@ -211,7 +211,17 @@ export default function RewindPage() {
               YEARLY
             </button>
           </div>
-          {stats && <Rewind stats={stats} includeTime={showTime} />}
+          {stats && (
+            <Rewind
+              stats={stats}
+              includeTime={showTime}
+              previousLabel={
+                loadedMonth && loadedMonth > 0
+                  ? `${months[(loadedMonth + 10) % 12]} ${loadedMonth === 1 ? loadedYear - 1 : loadedYear}`
+                  : `${loadedYear - 1}`
+              }
+            />
+          )}
         </div>
       </div>
     </div>

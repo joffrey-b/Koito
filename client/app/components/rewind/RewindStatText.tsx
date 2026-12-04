@@ -1,6 +1,9 @@
 interface Props {
   figure: string;
   text: string;
+  // Makes the text a button, e.g. to switch the time unit.
+  onClick?: () => void;
+  title?: string;
 }
 
 export default function RewindStatText(props: Props) {
@@ -26,7 +29,18 @@ export default function RewindStatText(props: Props) {
           <span className="relative z-1">{props.figure}</span>
         </span>
       </div>
-      <span className="text-sm">{props.text}</span>
+      {props.onClick ? (
+        <button
+          type="button"
+          onClick={props.onClick}
+          title={props.title}
+          className="text-sm cursor-pointer underline decoration-dotted underline-offset-4 decoration-(--color-fg-tertiary)"
+        >
+          {props.text}
+        </button>
+      ) : (
+        <span className="text-sm">{props.text}</span>
+      )}
     </div>
   );
 }

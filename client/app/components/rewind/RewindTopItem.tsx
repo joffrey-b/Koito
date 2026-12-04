@@ -1,12 +1,28 @@
 import type { Ranked } from "api/api";
 import Image from "../primitives/Image";
+import {
+  formatTimeListened,
+  timeUnitLabel,
+  type TimeUnit,
+} from "~/hooks/useTimeUnit";
+
+const numberFormatter = new Intl.NumberFormat();
+
+// "12 plays", plus "(3.5 hours)" in the chosen unit when time is included.
+function playsText(listens: number, seconds: number, timeUnit?: TimeUnit) {
+  const plays = `${numberFormatter.format(listens)} play${listens === 1 ? "" : "s"}`;
+  if (!timeUnit) return plays;
+  const time = formatTimeListened(Math.floor(seconds / 60), timeUnit);
+  return `${plays} (${time} ${timeUnitLabel(timeUnit, time)})`;
+}
 
 type TopItemProps<T> = {
   title: string;
   imageSrc: string;
   items: Ranked<T>[];
   getLabel: (item: T) => string;
-  includeTime?: boolean;
+  // The unit to show time listened in; time is not shown when unset.
+  timeUnit?: TimeUnit;
 };
 
 export function RewindTopItem<
@@ -15,7 +31,7 @@ export function RewindTopItem<
     listen_count: number;
     time_listened: number;
   },
->({ title, imageSrc, items, getLabel, includeTime }: TopItemProps<T>) {
+>({ title, imageSrc, items, getLabel, timeUnit }: TopItemProps<T>) {
   const [top, ...rest] = items;
 
   if (!top) return null;
@@ -44,10 +60,7 @@ export function RewindTopItem<
               {getLabel(top.item)}
             </h5>
             <span className="text-(--color-fg-secondary) -mt-2 text-sm">
-              {`${top.item.listen_count} plays`}
-              {includeTime
-                ? ` (${Math.floor(top.item.time_listened / 60)} minutes)`
-                : ``}
+              {playsText(top.item.listen_count, top.item.time_listened, timeUnit)}
             </span>
           </div>
         </div>
@@ -56,10 +69,7 @@ export function RewindTopItem<
           <div key={e.item.id} className="text-sm max-w-90 wrap-normal">
             {getLabel(e.item)}
             <span className="text-(--color-fg-secondary)">
-              {` - ${e.item.listen_count} plays`}
-              {includeTime
-                ? ` (${Math.floor(e.item.time_listened / 60)} minutes)`
-                : ``}
+              {` - ${playsText(e.item.listen_count, e.item.time_listened, timeUnit)}`}
             </span>
           </div>
         ))}

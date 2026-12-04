@@ -81,8 +81,8 @@ func (s *Sqlite) GetArtist(ctx context.Context, opts db.GetArtistOpts) (*models.
 	err = s.db.QueryRowContext(ctx, `
 		SELECT l.listened_at FROM listens l
 		JOIN artist_tracks at2 ON l.track_id = at2.track_id
-		WHERE at2.artist_id = ? ORDER BY l.listened_at ASC LIMIT 1`,
-		opts.ID).Scan(&firstListenUnix)
+		WHERE at2.artist_id = ? AND l.listened_at >= ? ORDER BY l.listened_at ASC LIMIT 1`,
+		opts.ID, db.UndatedListenCutoff).Scan(&firstListenUnix)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("GetArtist: first listen: %w", err)
 	}

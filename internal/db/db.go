@@ -29,6 +29,7 @@ type ArtistStore interface {
 	CountNewArtists(ctx context.Context, timeframe Timeframe) (int64, error)
 	ArtistsWithoutImages(ctx context.Context, from int32) ([]*models.Artist, error)
 	ArtistsMissingImages(ctx context.Context, limit int) ([]MissingImageItem, int64, error)
+	GetBestDiscovery(ctx context.Context, timeframe Timeframe) (int32, int64, error)
 }
 
 type AlbumStore interface {
@@ -84,6 +85,7 @@ type ListenStore interface {
 	GetListenStreak(ctx context.Context, opts ListenActivityOpts) (int, error)
 	GetLongestListenStreak(ctx context.Context, opts ListenActivityOpts) (int, error)
 	GetListeningHabits(ctx context.Context, timeframe Timeframe) (*ListeningHabits, error)
+	GetBiggestDay(ctx context.Context, timeframe Timeframe) (*DayListening, error)
 }
 
 type UserStore interface {

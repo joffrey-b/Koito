@@ -77,7 +77,8 @@ func (s *Sqlite) getTrackByID(ctx context.Context, id int32) (*models.Track, err
 
 	var firstListenUnix int64
 	err = s.db.QueryRowContext(ctx,
-		`SELECT listened_at FROM listens WHERE track_id = ? ORDER BY listened_at ASC LIMIT 1`, id).
+		`SELECT listened_at FROM listens WHERE track_id = ? AND listened_at >= ? ORDER BY listened_at ASC LIMIT 1`,
+		id, db.UndatedListenCutoff).
 		Scan(&firstListenUnix)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("getTrackByID: first listen: %w", err)

@@ -95,7 +95,8 @@ func (s *Sqlite) getAlbumByID(ctx context.Context, id int32) (*models.Album, err
 	var firstListenUnix int64
 	err = s.db.QueryRowContext(ctx, `
 		SELECT l.listened_at FROM listens l JOIN tracks t ON l.track_id = t.id
-		WHERE t.release_id = ? ORDER BY l.listened_at ASC LIMIT 1`, id).Scan(&firstListenUnix)
+		WHERE t.release_id = ? AND l.listened_at >= ? ORDER BY l.listened_at ASC LIMIT 1`,
+		id, db.UndatedListenCutoff).Scan(&firstListenUnix)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("getAlbumByID: first listen: %w", err)
 	}

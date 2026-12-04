@@ -3,6 +3,8 @@ package summary
 import (
 	"context"
 	"fmt"
+	"math"
+	"time"
 
 	"github.com/gabehf/koito/internal/db"
 	"github.com/gabehf/koito/internal/models"
@@ -23,6 +25,31 @@ type Summary struct {
 	NewTracks        int                             `json:"new_tracks"`
 	NewAlbums        int                             `json:"new_albums"`
 	NewArtists       int                             `json:"new_artists"`
+
+	// Highlights; omitted when there is nothing to show.
+	Habits        *db.ListeningHabits `json:"habits,omitempty"`
+	BiggestDay    *db.DayListening    `json:"biggest_day,omitempty"`
+	BestDiscovery *models.Artist      `json:"best_discovery,omitempty"` // ListenCount and TimeListened are for the timeframe
+	Previous      *PeriodTotals       `json:"previous,omitempty"`       // the month or year before, for comparison
+}
+
+// PeriodTotals is how much was listened to in a period.
+type PeriodTotals struct {
+	MinutesListened int `json:"minutes_listened"`
+	Plays           int `json:"plays"`
+}
+
+// previousTimeframe returns the month or year before a summary of a calendar month or year.
+func previousTimeframe(tf db.Timeframe) (db.Timeframe, bool) {
+	switch {
+	case tf.Year != 0 && tf.Month != 0 && tf.Week == 0:
+		prev := time.Date(tf.Year, time.Month(tf.Month)-1, 1, 0, 0, 0, 0, time.UTC)
+		return db.Timeframe{Year: prev.Year(), Month: int(prev.Month()), Timezone: tf.Timezone}, true
+	case tf.Year != 0 && tf.Month == 0 && tf.Week == 0:
+		return db.Timeframe{Year: tf.Year - 1, Timezone: tf.Timezone}, true
+	default:
+		return db.Timeframe{}, false
+	}
 }
 
 type summaryStore interface {
@@ -95,7 +122,10 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 	}
 
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
-	daycount := int(t2.Sub(t1).Hours() / 24)
+	// A month or year ends one second before the next one starts, so the duration is rounded:
+	// truncating it counted a 31-day month as 30 days. Rounding also absorbs the hour gained or
+	// lost with daylight saving time.
+	daycount := int(math.Round(t2.Sub(t1).Hours() / 24))
 	// bandaid
 	if daycount == 0 {
 		daycount = 1
@@ -144,5 +174,54 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 	}
 	summary.NewArtists = int(tmp)
 
+	if err := addHighlights(ctx, store, timeframe, summary); err != nil {
+		return nil, fmt.Errorf("GenerateSummary: %w", err)
+	}
+
 	return summary, nil
+}
+
+// addHighlights fills in the listening habits, the biggest day, the best discovery and the totals
+// of the previous period.
+func addHighlights(ctx context.Context, store summaryStore, timeframe db.Timeframe, summary *Summary) error {
+	var err error
+	if summary.Habits, err = store.GetListeningHabits(ctx, timeframe); err != nil {
+		return fmt.Errorf("addHighlights: %w", err)
+	}
+	if summary.BiggestDay, err = store.GetBiggestDay(ctx, timeframe); err != nil {
+		return fmt.Errorf("addHighlights: %w", err)
+	}
+
+	artistID, listens, err := store.GetBestDiscovery(ctx, timeframe)
+	if err != nil {
+		return fmt.Errorf("addHighlights: %w", err)
+	}
+	if artistID != 0 {
+		artist, err := store.GetArtist(ctx, db.GetArtistOpts{ID: artistID})
+		if err != nil {
+			return fmt.Errorf("addHighlights: discovery: %w", err)
+		}
+		timeListened, err := store.CountTimeListenedToItem(ctx, db.TimeListenedOpts{ArtistID: artistID, Timeframe: timeframe})
+		if err != nil {
+			return fmt.Errorf("addHighlights: discovery: %w", err)
+		}
+		artist.ListenCount = listens
+		artist.TimeListened = timeListened
+		summary.BestDiscovery = artist
+	}
+
+	if prev, ok := previousTimeframe(timeframe); ok {
+		plays, err := store.CountListens(ctx, prev)
+		if err != nil {
+			return fmt.Errorf("addHighlights: previous: %w", err)
+		}
+		seconds, err := store.CountTimeListened(ctx, prev)
+		if err != nil {
+			return fmt.Errorf("addHighlights: previous: %w", err)
+		}
+		if plays > 0 {
+			summary.Previous = &PeriodTotals{MinutesListened: int(seconds) / 60, Plays: int(plays)}
+		}
+	}
+	return nil
 }

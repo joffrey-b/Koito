@@ -1,0 +1,60 @@
+package engine_test
+
+// Integration tests for listing one day's listens (date=YYYY-MM-DD), used by the activity grid.
+// Fork tests live in their own files so that upstream changes to long_test.go merge without
+// conflicts.
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestListensForDate(t *testing.T) {
+	truncateTestData(t)
+	t.Run("Submit Listens", doSubmitListens)
+
+	lateEvening := time.Date(2026, 3, 10, 23, 30, 0, 0, time.UTC) // 11 March 00:30 in Paris
+	noon10 := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	noon11 := time.Date(2026, 3, 11, 12, 0, 0, 0, time.UTC)
+	for _, ts := range []time.Time{lateEvening, noon10, noon11} {
+		require.NoError(t, store.Exec(`
+			INSERT INTO listens (track_id, listened_at, user_id)
+			SELECT id, ?, 1 FROM tracks ORDER BY id LIMIT 1`, ts.Unix()))
+	}
+
+	listensOn := func(t *testing.T, query string) []time.Time {
+		t.Helper()
+		resp, err := http.Get(host() + "/apis/web/v1/listens?" + query)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		var body struct {
+			Items []struct {
+				Time time.Time `json:"time"`
+			} `json:"items"`
+		}
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+		times := make([]time.Time, 0, len(body.Items))
+		for _, item := range body.Items {
+			times = append(times, item.Time.UTC())
+		}
+		return times
+	}
+
+	assert.ElementsMatch(t, []time.Time{lateEvening, noon10}, listensOn(t, "date=2026-03-10&tz=UTC"))
+	assert.ElementsMatch(t, []time.Time{noon11}, listensOn(t, "date=2026-03-11&tz=UTC"))
+	assert.ElementsMatch(t, []time.Time{noon10}, listensOn(t, "date=2026-03-10&tz=Europe/Paris"))
+	assert.ElementsMatch(t, []time.Time{lateEvening, noon11}, listensOn(t, "date=2026-03-11&tz=Europe/Paris"))
+	assert.Empty(t, listensOn(t, "date=2026-03-12&tz=UTC"))
+
+	// date takes precedence over a period
+	assert.ElementsMatch(t, []time.Time{noon11}, listensOn(t, "date=2026-03-11&tz=UTC&period=all_time"))
+
+	// an invalid date is ignored, so the other parameters apply
+	assert.Len(t, listensOn(t, "date=not-a-date&period=all_time"), 6)
+}

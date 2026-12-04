@@ -55,6 +55,9 @@ export default function ChartLayout<T>({
   const year = currentParams.get("year");
   const month = currentParams.get("month");
   const week = currentParams.get("week");
+  // A single day (YYYY-MM-DD), e.g. from a click in the activity grid. Picking a period, year,
+  // month or week clears it.
+  const date = currentParams.get("date");
 
   const updateParams = (params: Record<string, string | null>) => {
     const nextParams = new URLSearchParams(location.search);
@@ -79,6 +82,7 @@ export default function ChartLayout<T>({
       year: null,
       month: null,
       week: null,
+      date: null,
     });
   };
   const handleSetYear = (val: string) => {
@@ -89,6 +93,7 @@ export default function ChartLayout<T>({
         year: null,
         month: null,
         week: null,
+        date: null,
       });
       return;
     }
@@ -96,6 +101,7 @@ export default function ChartLayout<T>({
       period: null,
       page: "1",
       year: val,
+      date: null,
     });
   };
   const handleSetMonth = (val: string) => {
@@ -104,6 +110,7 @@ export default function ChartLayout<T>({
       page: "1",
       year: year ?? new Date().getFullYear().toString(),
       month: val,
+      date: null,
     });
   };
   const handleSetWeek = (val: string) => {
@@ -113,6 +120,7 @@ export default function ChartLayout<T>({
       year: year ?? new Date().getFullYear().toString(),
       month: null,
       week: val,
+      date: null,
     });
   };
 
@@ -146,6 +154,22 @@ export default function ChartLayout<T>({
   const weekOptions = Array.from({ length: 53 }, (_, i) => `${i + 1}`);
 
   const getDateRange = (): string => {
+    const formatter = new Intl.DateTimeFormat(undefined, {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+
+    const dateMatch = date?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dateMatch) {
+      const day = new Date(
+        Number(dateMatch[1]),
+        Number(dateMatch[2]) - 1,
+        Number(dateMatch[3]),
+      );
+      return `Listens on ${formatter.format(day)}`;
+    }
+
     let from: Date;
     let to: Date;
 
@@ -199,12 +223,6 @@ export default function ChartLayout<T>({
       }
     }
 
-    const formatter = new Intl.DateTimeFormat(undefined, {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
-
     return `${formatter.format(from)} – ${formatter.format(to)}`;
   };
 
@@ -222,7 +240,7 @@ export default function ChartLayout<T>({
         <h1>{title}</h1>
         <div className="flex flex-col items-start lg:flex-row sm:items-start gap-2 sm:gap-4">
           <PeriodSelector
-            current={period}
+            current={date ? "" : period}
             setter={handleSetPeriod}
             disableCache
           />

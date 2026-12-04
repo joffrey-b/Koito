@@ -9,6 +9,7 @@ import {
 } from "api/api";
 import CardHeader from "./primitives/CardHeader";
 import useWindowWidth from "~/hooks/useWindowWidth";
+import { Link } from "react-router";
 
 interface Props {
   step?: string;
@@ -137,6 +138,19 @@ export default function ActivityGrid({
     cells.splice(0, 10 * 7);
   }
 
+  // Links a day to its listens, keeping the artist/album/track filter of this grid. The date is
+  // the cell's local calendar day; the server reads it in the same timezone it grouped days in.
+  const dayListensLink = (date: Date) => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const params = new URLSearchParams({
+      date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+    });
+    if (artistId) params.set("artist_id", String(artistId));
+    if (albumId) params.set("album_id", String(albumId));
+    if (trackId) params.set("track_id", String(trackId));
+    return `/listens?${params.toString()}`;
+  };
+
   const CELL_W = "w-[9px] sm:w-[10px]";
   const CELL_H = "h-[9px] sm:h-[10px]";
   const CELL_GAP = "gap-[2px] md:gap-[3px]";
@@ -180,24 +194,26 @@ export default function ActivityGrid({
                       cell.listens
                     } plays`}
                   >
-                    <div
-                      style={{
-                        display: "inline-block",
-                        background:
-                          cell.listens > 0
-                            ? "var(--color-primary)"
-                            : "var(--color-bg-secondary)",
-                        opacity:
-                          cell.listens > 0
-                            ? getBlendAmount(cell.listens, target)
-                            : 1,
-                      }}
-                      className={`${CELL_W} ${CELL_H} ${CELL_RADIUS} ${
-                        cell.listens > 0
-                          ? ""
-                          : "border-[1px] border-(--color-bg-tertiary)"
-                      }`}
-                    />
+                    {cell.listens > 0 ? (
+                      <Link
+                        to={dayListensLink(cell.date)}
+                        aria-label={`Listens on ${formatDate(cell.date, dateFormat)}`}
+                        style={{
+                          display: "inline-block",
+                          background: "var(--color-primary)",
+                          opacity: getBlendAmount(cell.listens, target),
+                        }}
+                        className={`${CELL_W} ${CELL_H} ${CELL_RADIUS}`}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          display: "inline-block",
+                          background: "var(--color-bg-secondary)",
+                        }}
+                        className={`${CELL_W} ${CELL_H} ${CELL_RADIUS} border-[1px] border-(--color-bg-tertiary)`}
+                      />
+                    )}
                   </Popup>
                 )}
               </div>

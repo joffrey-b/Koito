@@ -12,6 +12,30 @@ _Koito (小糸) is a Japanese surname. It is also homophonous with the words 恋
   
 </div>
 
+> [!NOTE]
+> **This is a personal fork of [Koito](https://github.com/gabehf/Koito) by Gabe Farrell.** All credit for Koito goes to its author: please star and support the original project.
+> This fork adds a few opt-in options and publishes an up-to-date Docker image. With none of the options below set, it behaves like upstream Koito.
+
+## What this fork adds
+
+| Variable | Effect |
+| --- | --- |
+| `KOITO_DATE_FORMAT` | Date format using `DD`, `MM` and `YYYY`, e.g. `DD/MM/YYYY`. Default: browser locale. |
+| `KOITO_CLOCK_FORMAT` | `12h` or `24h`. Default: browser locale. |
+| `KOITO_WEEK_START` | First day of the week in activity grids, e.g. `Monday`. Default: browser locale. |
+| `KOITO_CALENDAR_PERIODS` | `true` makes the day, week, month and year stats follow the calendar (the year starts on January 1st) instead of rolling windows (the last 365 days). |
+
+The "interest over time" graph also gets axes and a tooltip, and follows the date format above.
+
+Full details are in the [configuration reference](docs/src/content/docs/reference/configuration.md) of this repository.
+
+### Docker image
+
+`ghcr.io/joffrey-b/koito:latest` is built from this repository for amd64 and arm64, on Alpine Linux, and rebuilt every week to pick up security updates. Each build is started and health-checked on both architectures before it is published.
+
+Coming from `gabehf/koito`? Change the `image:` line and keep your volume. This fork doesn't change the database schema, so you can switch back the same way.
+
+
 Koito is a modern, themeable ListenBrainz-compatible scrobbler for self-hosters who want control over their data and insights into their listening habits.
 It supports relaying to other compatible scrobblers, so you can try it safely without replacing your current setup.
 
@@ -45,12 +69,18 @@ See the [installation guide](https://koito.io/guides/installation/), or, if you 
 ```yaml
 services:
   koito:
-    image: gabehf/koito:latest
+    image: ghcr.io/joffrey-b/koito:latest
     container_name: koito
     ports:
       - "4110:4110"
     volumes:
       - ./koito:/etc/koito
+    environment:
+      # Optional, see "What this fork adds" above
+      - KOITO_DATE_FORMAT=DD/MM/YYYY
+      - KOITO_CLOCK_FORMAT=24h
+      - KOITO_WEEK_START=Monday
+      - KOITO_CALENDAR_PERIODS=true
     restart: unless-stopped
 ```
 

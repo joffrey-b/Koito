@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/gabehf/koito/internal/cfg"
@@ -110,86 +112,118 @@ func (c *DeezerClient) getEntity(ctx context.Context, endpoint string, result an
 	return nil
 }
 
-// Deezer behavior is that it serves a default image when it can't find one for an artist, so
-// this function will just download the default image thinking that it is an actual artist image.
-// I don't know how to fix this yet.
+// isDeezerPlaceholder reports whether a Deezer image URL is the generic placeholder Deezer returns
+// for an artist or album that has no picture. Its path has an empty image hash, e.g.
+// https://cdn-images.dzcdn.net/images/artist//1000x1000-000000-80-0-0.jpg
+func isDeezerPlaceholder(imgURL string) bool {
+	return imgURL == "" ||
+		strings.Contains(imgURL, "/images/artist//") ||
+		strings.Contains(imgURL, "/images/cover//")
+}
+
+// albumEditionSuffix matches one trailing edition or format qualifier, such as "(EP)",
+// "[Deluxe Edition]", "(Remastered 2011)" or " - Single". Streaming services add these to, or drop
+// them from, album titles inconsistently, which makes exact title matches fail.
+var albumEditionSuffix = regexp.MustCompile(
+	`(?i)\s*(?:[(\[][^()\[\]]*\b(?:ep|single|deluxe|edition|version|remaster|remastered|anniversary|expanded|bonus|reissue|explicit)\b[^()\[\]]*[)\]]|-\s*(?:ep|single))\s*$`,
+)
+
+// cleanAlbumTitle removes trailing edition qualifiers from an album title, so that
+// "Pure American Metal (EP)" can be matched against "Pure American Metal". A title that would
+// become empty is returned unchanged.
+func cleanAlbumTitle(title string) string {
+	cleaned := strings.TrimSpace(title)
+	for {
+		next := strings.TrimSpace(albumEditionSuffix.ReplaceAllString(cleaned, ""))
+		if next == cleaned || next == "" {
+			return cleaned
+		}
+		cleaned = next
+	}
+}
+
+// findAlbumCover returns the cover of the first album titled title, ignoring case and skipping
+// Deezer placeholders. With ignoreEdition, edition qualifiers are removed from the candidates'
+// titles before comparing, and title is expected to be cleaned already.
+func findAlbumCover(albums []DeezerAlbum, title string, ignoreEdition bool) string {
+	for _, v := range albums {
+		candidate := v.Title
+		if ignoreEdition {
+			candidate = cleanAlbumTitle(candidate)
+		}
+		if strings.EqualFold(candidate, title) && !isDeezerPlaceholder(v.CoverXL) {
+			return v.CoverXL
+		}
+	}
+	return ""
+}
+
+// GetArtistImages returns the picture of the first Deezer artist whose name matches one of the
+// aliases. Deezer's placeholder picture, served for artists without one, counts as no picture.
 func (c *DeezerClient) GetArtistImages(ctx context.Context, aliases []string) (string, error) {
 	l := logger.FromContext(ctx)
-	resp := new(DeezerArtistResponse)
 
 	aliasesUniq := utils.UniqueIgnoringCase(aliases)
 	aliasesAscii := utils.RemoveNonAscii(aliasesUniq)
 
 	// Deezer very often uses romanized names for foreign artists, so check those first
-	for _, a := range aliasesAscii {
-		err := c.getEntity(ctx, fmt.Sprintf(artistImageEndpoint, url.QueryEscape(fmt.Sprintf("%s", a))), resp)
+	for _, a := range slices.Concat(aliasesAscii, utils.RemoveInBoth(aliasesUniq, aliasesAscii)) {
+		resp := new(DeezerArtistResponse)
+		err := c.getEntity(ctx, fmt.Sprintf(artistImageEndpoint, url.QueryEscape(a)), resp)
 		if err != nil {
 			return "", fmt.Errorf("GetArtistImages: %w", err)
 		}
-		if len(resp.Data) < 1 {
-			return "", errors.New("GetArtistImages: artist image not found")
-		}
 		for _, v := range resp.Data {
-			if strings.EqualFold(v.Name, a) {
-				img := v.PictureXL
-				l.Debug().Msgf("Found artist images for %s: %v", a, img)
-				return img, nil
+			if !strings.EqualFold(v.Name, a) {
+				continue
 			}
-		}
-	}
-
-	// if no romanized name exists or couldn't be found, check the rest
-	for _, a := range utils.RemoveInBoth(aliasesUniq, aliasesAscii) {
-		err := c.getEntity(ctx, fmt.Sprintf(artistImageEndpoint, url.QueryEscape(fmt.Sprintf("%s", a))), resp)
-		if err != nil {
-			return "", fmt.Errorf("GetArtistImages: %w", err)
-		}
-		if len(resp.Data) < 1 {
-			return "", errors.New("GetArtistImages: artist image not found")
-		}
-		for _, v := range resp.Data {
-			if strings.EqualFold(v.Name, a) {
-				img := v.PictureXL
-				l.Debug().Msgf("Found artist images for %s: %v", a, img)
-				return img, nil
+			if isDeezerPlaceholder(v.PictureXL) {
+				l.Debug().Msgf("Deezer has no picture for artist %s", a)
+				break
 			}
+			l.Debug().Msgf("Found artist images for %s: %v", a, v.PictureXL)
+			return v.PictureXL, nil
 		}
 	}
 	return "", errors.New("GetArtistImages: artist image not found")
 }
 
+// GetAlbumImages looks for an album cover on Deezer, from the most to the least specific search:
+//  1. each artist with the exact album title;
+//  2. each artist with the album title stripped of edition qualifiers such as "(EP)";
+//  3. the exact album title alone.
 func (c *DeezerClient) GetAlbumImages(ctx context.Context, artists []string, album string) (string, error) {
 	l := logger.FromContext(ctx)
-	resp := new(DeezerAlbumResponse)
 	l.Debug().Msgf("Finding album image for %s from artist(s) %v", album, artists)
-	// try to find artist + album match for all artists
-	for _, alias := range artists {
-		err := c.getEntity(ctx, fmt.Sprintf(albumImageEndpoint, url.QueryEscape(fmt.Sprintf("artist:\"%s\"album:\"%s\"", alias, album))), resp)
-		if err != nil {
+
+	search := func(query, title string, ignoreEdition bool) (string, error) {
+		resp := new(DeezerAlbumResponse)
+		if err := c.getEntity(ctx, fmt.Sprintf(albumImageEndpoint, url.QueryEscape(query)), resp); err != nil {
 			return "", fmt.Errorf("GetAlbumImages: %w", err)
 		}
-		if len(resp.Data) > 0 {
-			for _, v := range resp.Data {
-				if strings.EqualFold(v.Title, album) {
-					img := v.CoverXL
-					l.Debug().Msgf("Found album images for %s: %v", album, img)
-					return img, nil
-				}
+		img := findAlbumCover(resp.Data, title, ignoreEdition)
+		if img != "" {
+			l.Debug().Msgf("Found album images for %s: %v", album, img)
+		}
+		return img, nil
+	}
+
+	for _, artist := range artists {
+		if img, err := search(fmt.Sprintf("artist:\"%s\"album:\"%s\"", artist, album), album, false); err != nil || img != "" {
+			return img, err
+		}
+	}
+
+	if cleaned := cleanAlbumTitle(album); !strings.EqualFold(cleaned, album) {
+		for _, artist := range artists {
+			if img, err := search(fmt.Sprintf("artist:\"%s\"album:\"%s\"", artist, cleaned), cleaned, true); err != nil || img != "" {
+				return img, err
 			}
 		}
 	}
 
-	// if none are found, try to find an album just by album title
-	err := c.getEntity(ctx, fmt.Sprintf(albumImageEndpoint, url.QueryEscape(fmt.Sprintf("%s", album))), resp)
-	if err != nil {
-		return "", fmt.Errorf("GetAlbumImages: %w", err)
-	}
-	for _, v := range resp.Data {
-		if strings.EqualFold(v.Title, album) {
-			img := v.CoverXL
-			l.Debug().Msgf("Found album images for %s: %v", album, img)
-			return img, nil
-		}
+	if img, err := search(album, album, false); err != nil || img != "" {
+		return img, err
 	}
 
 	return "", errors.New("GetAlbumImages: album image not found")

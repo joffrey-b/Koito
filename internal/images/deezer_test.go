@@ -37,6 +37,13 @@ func TestCleanAlbumTitle(t *testing.T) {
 	}
 }
 
+func TestDeezerAlbumQuery(t *testing.T) {
+	// Deezer returns no results without the space between the fields.
+	assert.Equal(t, `artist:"Daft Punk" album:"Discovery"`, deezerAlbumQuery("Daft Punk", "Discovery"))
+	// A double quote in a value would end the field early.
+	assert.Equal(t, `artist:"Bob Marley" album:"Live!  Version"`, deezerAlbumQuery(`Bob Marley`, `Live! "Version"`))
+}
+
 func TestIsDeezerPlaceholder(t *testing.T) {
 	assert.True(t, isDeezerPlaceholder(""))
 	assert.True(t, isDeezerPlaceholder("https://cdn-images.dzcdn.net/images/artist//1000x1000-000000-80-0-0.jpg"))

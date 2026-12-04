@@ -142,6 +142,14 @@ func cleanAlbumTitle(title string) string {
 	}
 }
 
+// deezerAlbumQuery builds an advanced search for an artist's album. Deezer needs a space between
+// the fields: written as artist:"…"album:"…", the search returns nothing. A double quote would end
+// a field early, so double quotes are replaced in the values.
+func deezerAlbumQuery(artist, album string) string {
+	clean := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, `"`, " ")) }
+	return fmt.Sprintf(`artist:"%s" album:"%s"`, clean(artist), clean(album))
+}
+
 // findAlbumCover returns the cover of the first album titled title, ignoring case and skipping
 // Deezer placeholders. With ignoreEdition, edition qualifiers are removed from the candidates'
 // titles before comparing, and title is expected to be cleaned already.
@@ -209,14 +217,14 @@ func (c *DeezerClient) GetAlbumImages(ctx context.Context, artists []string, alb
 	}
 
 	for _, artist := range artists {
-		if img, err := search(fmt.Sprintf("artist:\"%s\"album:\"%s\"", artist, album), album, false); err != nil || img != "" {
+		if img, err := search(deezerAlbumQuery(artist, album), album, false); err != nil || img != "" {
 			return img, err
 		}
 	}
 
 	if cleaned := cleanAlbumTitle(album); !strings.EqualFold(cleaned, album) {
 		for _, artist := range artists {
-			if img, err := search(fmt.Sprintf("artist:\"%s\"album:\"%s\"", artist, cleaned), cleaned, true); err != nil || img != "" {
+			if img, err := search(deezerAlbumQuery(artist, cleaned), cleaned, true); err != nil || img != "" {
 				return img, err
 			}
 		}

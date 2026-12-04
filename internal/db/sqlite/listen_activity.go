@@ -215,10 +215,7 @@ func (s *Sqlite) GetListenStreak(ctx context.Context, opts db.ListenActivityOpts
 // Undated listens are not a day of activity (see db.UndatedListenCutoff).
 func (s *Sqlite) GetActiveDays(ctx context.Context, tf db.Timeframe) (int, error) {
 	t1, t2 := db.TimeframeToTimeRange(tf)
-	loc := tf.Timezone
-	if loc == nil {
-		loc = time.UTC
-	}
+	loc := db.DayLocation(tf.Timezone)
 	from := max(t1.Unix(), db.UndatedListenCutoff)
 
 	rows, err := s.db.QueryContext(ctx, `

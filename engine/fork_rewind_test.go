@@ -42,81 +42,96 @@ func TestRewindHighlights(t *testing.T) {
 
 	require.NoError(t, store.Exec(`DELETE FROM listens`))
 	require.NoError(t, store.Exec(`UPDATE tracks SET duration = 100`))
-	at := func(month time.Month, day, hour int) time.Time {
-		return time.Date(2026, month, day, hour, 0, 0, 0, time.UTC)
+	at := func(year int, month time.Month, day, hour int) time.Time {
+		return time.Date(year, month, day, hour, 0, 0, 0, time.UTC)
 	}
 	listen := func(track *models.Track, ts time.Time) {
 		require.NoError(t, store.Exec(`INSERT INTO listens (track_id, listened_at, user_id) VALUES (?, ?, 1)`, track.ID, ts.Unix()))
 	}
-	// January: artist A twice, on two days.
-	listen(trackA, at(time.January, 10, 12))
-	listen(trackA, at(time.January, 11, 12))
-	// February: artist A three times on the 14th; artist B, new, twice.
-	listen(trackA, at(time.February, 14, 10))
-	listen(trackA, at(time.February, 14, 14))
-	listen(trackA, at(time.February, 14, 20))
-	listen(trackB, at(time.February, 20, 9))
-	listen(trackB, at(time.February, 21, 9))
+	// History starts mid-2024 with artist A.
+	listen(trackA, at(2024, time.June, 15, 12))
+	// January 2025: artist A twice, on two days.
+	listen(trackA, at(2025, time.January, 10, 12))
+	listen(trackA, at(2025, time.January, 11, 12))
+	// February 2025: artist A three times on the 14th; artist B, new, twice.
+	listen(trackA, at(2025, time.February, 14, 10))
+	listen(trackA, at(2025, time.February, 14, 14))
+	listen(trackA, at(2025, time.February, 14, 20))
+	listen(trackB, at(2025, time.February, 20, 9))
+	listen(trackB, at(2025, time.February, 21, 9))
 	// Artist C only has an undated listen.
 	require.NoError(t, store.Exec(`INSERT INTO listens (track_id, listened_at, user_id) VALUES (?, 100, 1)`, trackC.ID))
 
 	t.Run("February", func(t *testing.T) {
 		var s summary.Summary
-		getJSON(t, "/apis/web/v1/summary?year=2026&month=2&tz=UTC", &s)
+		getJSON(t, "/apis/web/v1/summary?year=2025&month=2&tz=UTC", &s)
 
 		assert.Equal(t, 5, s.Plays)
 		assert.Equal(t, 8, s.MinutesListened) // 500 s
-		// February 2026 has 28 days; truncating the period's length used to count 27.
+		// February 2025 has 28 days; truncating the period's length used to count 27.
 		assert.InDelta(t, 5.0/28.0, s.AvgPlaysPerDay, 0.0001)
 
 		require.NotNil(t, s.BiggestDay)
-		assert.Equal(t, db.DayListening{Date: "2026-02-14", Listens: 3, Seconds: 300}, *s.BiggestDay)
+		assert.Equal(t, db.DayListening{Date: "2025-02-14", Listens: 3, Seconds: 300}, *s.BiggestDay)
 
-		// A was already played in January, so B is February's discovery.
+		// A was already played before, so B is February's discovery.
 		require.NotNil(t, s.BestDiscovery)
 		assert.Equal(t, artistB, s.BestDiscovery.ID)
 		assert.EqualValues(t, 2, s.BestDiscovery.ListenCount)
 		assert.EqualValues(t, 200, s.BestDiscovery.TimeListened)
 
+		// January is fully covered by the history, which started in 2024.
 		require.NotNil(t, s.Previous)
 		assert.Equal(t, summary.PeriodTotals{MinutesListened: 3, Plays: 2}, *s.Previous)
 
 		require.NotNil(t, s.Habits)
-		// The 14th and the 21st are both Saturdays: 3 + 1 listens.
-		require.Equal(t, time.Saturday, at(time.February, 14, 0).Weekday())
-		require.Equal(t, time.Saturday, at(time.February, 21, 0).Weekday())
-		assert.EqualValues(t, 4, s.Habits.ByWeekday[time.Saturday].Listens)
+		// The 14th and the 21st are the same weekday: 3 + 1 listens.
+		day := at(2025, time.February, 14, 0).Weekday()
+		require.Equal(t, day, at(2025, time.February, 21, 0).Weekday())
+		assert.EqualValues(t, 4, s.Habits.ByWeekday[day].Listens)
 		assert.EqualValues(t, 2, s.Habits.ByHour[9].Listens)
 	})
 
 	t.Run("January", func(t *testing.T) {
 		var s summary.Summary
-		getJSON(t, "/apis/web/v1/summary?year=2026&month=1&tz=UTC", &s)
+		getJSON(t, "/apis/web/v1/summary?year=2025&month=1&tz=UTC", &s)
 		// Two days with one listen each: the earliest wins the tie.
 		require.NotNil(t, s.BiggestDay)
-		assert.Equal(t, "2026-01-10", s.BiggestDay.Date)
-		require.NotNil(t, s.BestDiscovery)
-		assert.Equal(t, artistA, s.BestDiscovery.ID)
-		// Nothing was played in December 2025.
+		assert.Equal(t, "2025-01-10", s.BiggestDay.Date)
+		// A was first played in 2024.
+		assert.Nil(t, s.BestDiscovery)
+		// Nothing was played in December 2024.
 		assert.Nil(t, s.Previous)
 	})
 
 	t.Run("year", func(t *testing.T) {
 		var s summary.Summary
-		getJSON(t, "/apis/web/v1/summary?year=2026&tz=UTC", &s)
+		getJSON(t, "/apis/web/v1/summary?year=2025&tz=UTC", &s)
 		assert.Equal(t, 7, s.Plays)
-		// A (5 plays) and B (2) were both discovered in 2026; C was known before (undated).
-		require.NotNil(t, s.BestDiscovery)
-		assert.Equal(t, artistA, s.BestDiscovery.ID)
-		assert.Nil(t, s.Previous)
 		assert.InDelta(t, 7.0/365.0, s.AvgPlaysPerDay, 0.0001)
+		// B is the only artist discovered in 2025; C was known before (undated).
+		require.NotNil(t, s.BestDiscovery)
+		assert.Equal(t, artistB, s.BestDiscovery.ID)
+		// 2024 has a listen, but its history only covers it from June: no comparison.
+		assert.Nil(t, s.Previous)
 	})
 
 	t.Run("no discovery", func(t *testing.T) {
 		var s summary.Summary
-		getJSON(t, "/apis/web/v1/summary?year=2026&month=3&tz=UTC", &s)
+		getJSON(t, "/apis/web/v1/summary?year=2025&month=3&tz=UTC", &s)
 		assert.Nil(t, s.BestDiscovery)
 		assert.Nil(t, s.BiggestDay)
+	})
+
+	t.Run("period not over", func(t *testing.T) {
+		// A listen in the previous month, fully covered by the history: the current month is still
+		// not compared with it, as it isn't over.
+		now := time.Now().UTC()
+		monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+		listen(trackA, monthStart.AddDate(0, 0, -10))
+		var s summary.Summary
+		getJSON(t, fmt.Sprintf("/apis/web/v1/summary?year=%d&month=%d&tz=UTC", now.Year(), int(now.Month())), &s)
+		assert.Nil(t, s.Previous)
 	})
 
 	t.Run("undated listens don't date the first listen", func(t *testing.T) {
@@ -124,11 +139,11 @@ func TestRewindHighlights(t *testing.T) {
 			Time time.Time `json:"time"`
 		}
 		getJSON(t, "/apis/web/v1/first-activity", &first)
-		assert.Equal(t, at(time.January, 10, 12), first.Time.UTC())
+		assert.Equal(t, at(2024, time.June, 15, 12), first.Time.UTC())
 
 		var a, c models.Artist
 		getJSON(t, fmt.Sprintf("/apis/web/v1/artist/%d", artistA), &a)
-		assert.Equal(t, at(time.January, 10, 12).Unix(), a.FirstListen)
+		assert.Equal(t, at(2024, time.June, 15, 12).Unix(), a.FirstListen)
 		getJSON(t, fmt.Sprintf("/apis/web/v1/artist/%d", artistC), &c)
 		assert.Zero(t, c.FirstListen, "an artist with only undated listens has no first listen")
 	})

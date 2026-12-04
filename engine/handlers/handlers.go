@@ -115,10 +115,7 @@ func TimeframeFromRequest(r *http.Request) db.Timeframe {
 	// handled by StartOfDay.
 	if v := q.Get("date"); v != "" {
 		if day, err := time.Parse("2006-01-02", v); err == nil {
-			loc := tf.Timezone
-			if loc.String() == "Local" {
-				loc = time.UTC
-			}
+			loc := db.DayLocation(tf.Timezone)
 			tf.From = db.StartOfDay(day.Year(), day.Month(), day.Day(), loc)
 			tf.To = db.StartOfDay(day.Year(), day.Month(), day.Day()+1, loc).Add(-time.Second)
 		}

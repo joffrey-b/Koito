@@ -15,10 +15,7 @@ import (
 // earliest one. Undated listens are left out (see db.UndatedListenCutoff).
 func (s *Sqlite) GetBiggestDay(ctx context.Context, tf db.Timeframe) (*db.DayListening, error) {
 	t1, t2 := db.TimeframeToTimeRange(tf)
-	loc := tf.Timezone
-	if loc == nil {
-		loc = time.UTC
-	}
+	loc := db.DayLocation(tf.Timezone)
 	from := max(t1.Unix(), db.UndatedListenCutoff)
 
 	// 15-minute buckets each fall within one local day (see habitBucketSeconds).
@@ -65,29 +62,34 @@ func (s *Sqlite) GetBiggestDay(ctx context.Context, tf db.Timeframe) (*db.DayLis
 	return biggest, nil
 }
 
-// GetBestDiscovery returns the artist discovered in the timeframe, i.e. first listened to in it as
-// CountNewArtists defines it, that was played the most in it, and its number of listens in the
-// timeframe. It returns 0, 0 when no artist was discovered. Ties go to the lowest artist ID.
+// GetBestDiscovery returns the artist discovered in the timeframe, i.e. played in it and never
+// before it (the same artists CountNewArtists counts), that was played the most in it, and its
+// number of listens in the timeframe. It returns 0, 0 when no artist was discovered. Ties go to
+// the lowest artist ID. Only the timeframe's artists are checked for earlier listens, through the
+// (track_id, listened_at) index, so the whole history isn't scanned.
 func (s *Sqlite) GetBestDiscovery(ctx context.Context, tf db.Timeframe) (int32, int64, error) {
 	t1, t2 := db.TimeframeToTimeRange(tf)
 	var artistID int32
 	var listens int64
 	err := s.db.QueryRowContext(ctx, `
-		WITH first AS (
-			SELECT at2.artist_id, MIN(l.listened_at) AS first_listen
+		WITH period AS (
+			SELECT at2.artist_id, COUNT(*) AS listens
 			FROM listens l
 			JOIN artist_tracks at2 ON at2.track_id = l.track_id
+			WHERE l.listened_at BETWEEN ? AND ?
 			GROUP BY at2.artist_id
 		)
-		SELECT f.artist_id, COUNT(*) AS listens
-		FROM listens l
-		JOIN artist_tracks at2 ON at2.track_id = l.track_id
-		JOIN first f ON f.artist_id = at2.artist_id
-		WHERE l.listened_at BETWEEN ? AND ? AND f.first_listen BETWEEN ? AND ?
-		GROUP BY f.artist_id
-		ORDER BY listens DESC, f.artist_id ASC
+		SELECT p.artist_id, p.listens
+		FROM period p
+		WHERE NOT EXISTS (
+			SELECT 1
+			FROM artist_tracks at3
+			JOIN listens l3 ON l3.track_id = at3.track_id
+			WHERE at3.artist_id = p.artist_id AND l3.listened_at < ?
+		)
+		ORDER BY p.listens DESC, p.artist_id ASC
 		LIMIT 1`,
-		t1.Unix(), t2.Unix(), t1.Unix(), t2.Unix()).Scan(&artistID, &listens)
+		t1.Unix(), t2.Unix(), t1.Unix()).Scan(&artistID, &listens)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, 0, nil
 	}

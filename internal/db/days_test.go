@@ -33,3 +33,13 @@ func TestStartOfDay(t *testing.T) {
 	// Days are normalized like time.Date: day 32 of August is September 1st.
 	assert.Equal(t, db.StartOfDay(2026, 9, 1, paris), db.StartOfDay(2026, 8, 32, paris))
 }
+
+func TestDayLocation(t *testing.T) {
+	paris, err := time.LoadLocation("Europe/Paris")
+	require.NoError(t, err)
+	assert.Equal(t, paris, db.DayLocation(paris))
+	// No timezone given: UTC, like the activity grid.
+	assert.Equal(t, time.UTC, db.DayLocation(nil))
+	assert.Equal(t, time.UTC, db.DayLocation(time.Local))
+	assert.Equal(t, time.UTC, db.DayLocation(time.Now().Location()))
+}

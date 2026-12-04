@@ -17,10 +17,7 @@ const habitBucketSeconds = 15 * 60
 // week, in the timeframe's timezone. Undated listens are left out (see db.UndatedListenCutoff).
 func (s *Sqlite) GetListeningHabits(ctx context.Context, tf db.Timeframe) (*db.ListeningHabits, error) {
 	t1, t2 := db.TimeframeToTimeRange(tf)
-	loc := tf.Timezone
-	if loc == nil {
-		loc = time.UTC
-	}
+	loc := db.DayLocation(tf.Timezone)
 	from := max(t1.Unix(), db.UndatedListenCutoff)
 
 	rows, err := s.db.QueryContext(ctx, `

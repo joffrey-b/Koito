@@ -41,6 +41,11 @@ type PeriodTotals struct {
 
 // previousTimeframe returns the month or year before a summary of a calendar month or year.
 func previousTimeframe(tf db.Timeframe) (db.Timeframe, bool) {
+	// An explicit range or a period takes precedence over the year and month (see
+	// TimeframeToTimeRange), so the summary would not be of a calendar month or year.
+	if !tf.From.IsZero() || tf.FromUnix != 0 || !tf.Period.IsZero() {
+		return db.Timeframe{}, false
+	}
 	switch {
 	case tf.Year != 0 && tf.Month != 0 && tf.Week == 0:
 		prev := time.Date(tf.Year, time.Month(tf.Month)-1, 1, 0, 0, 0, 0, time.UTC)
@@ -124,8 +129,12 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 	t1, t2 := db.TimeframeToTimeRange(timeframe)
 	// A month or year ends one second before the next one starts, so the duration is rounded:
 	// truncating it counted a 31-day month as 30 days. Rounding also absorbs the hour gained or
-	// lost with daylight saving time.
-	daycount := int(math.Round(t2.Sub(t1).Hours() / 24))
+	// lost with daylight saving time. A period that isn't over only counts the days so far.
+	end := t2
+	if now := time.Now(); end.After(now) {
+		end = now
+	}
+	daycount := int(math.Round(end.Sub(t1).Hours() / 24))
 	// bandaid
 	if daycount == 0 {
 		daycount = 1
@@ -181,6 +190,30 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 	return summary, nil
 }
 
+// minPreviousCoverage is the share of the previous period that must have been tracked for the
+// comparison with it to be shown.
+const minPreviousCoverage = 0.9
+
+// canCompare reports whether a period can be compared with the one before it: the period must be
+// over, and listening history must cover most of the previous period. Otherwise the change would
+// compare a full period with a partial one, e.g. a whole January with the last days of a
+// December in which history began.
+func canCompare(ctx context.Context, store summaryStore, current, previous db.Timeframe) bool {
+	if _, end := db.TimeframeToTimeRange(current); end.After(time.Now()) {
+		return false
+	}
+	first, err := store.GetFirstListenUnix(ctx)
+	if err != nil {
+		return false // no dated listens
+	}
+	start, end := db.TimeframeToTimeRange(previous)
+	trackedFrom := start
+	if f := time.Unix(first, 0); f.After(trackedFrom) {
+		trackedFrom = f
+	}
+	return end.Sub(trackedFrom).Seconds() >= minPreviousCoverage*end.Sub(start).Seconds()
+}
+
 // addHighlights fills in the listening habits, the biggest day, the best discovery and the totals
 // of the previous period.
 func addHighlights(ctx context.Context, store summaryStore, timeframe db.Timeframe, summary *Summary) error {
@@ -210,7 +243,7 @@ func addHighlights(ctx context.Context, store summaryStore, timeframe db.Timefra
 		summary.BestDiscovery = artist
 	}
 
-	if prev, ok := previousTimeframe(timeframe); ok {
+	if prev, ok := previousTimeframe(timeframe); ok && canCompare(ctx, store, timeframe, prev) {
 		plays, err := store.CountListens(ctx, prev)
 		if err != nil {
 			return fmt.Errorf("addHighlights: previous: %w", err)

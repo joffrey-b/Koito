@@ -2,6 +2,16 @@ package db
 
 import "time"
 
+// DayLocation returns the timezone that days and hours are counted in: loc, or UTC when loc is
+// unset or the server's Local zone, i.e. when the request gave no timezone. The activity grid and
+// the date= parameter use the same rule, so a day means the same everywhere.
+func DayLocation(loc *time.Location) *time.Location {
+	if loc == nil || loc == time.Local || loc.String() == "Local" {
+		return time.UTC
+	}
+	return loc
+}
+
 // StartOfDay returns the first instant of a calendar day in loc. Where daylight saving time starts
 // at midnight (e.g. America/Santiago, America/Havana), midnight doesn't exist on that day and
 // time.Date can return 23:00 of the day before, so the result is moved forward to the first

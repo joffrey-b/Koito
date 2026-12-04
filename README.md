@@ -29,6 +29,19 @@ The "interest over time" graph also gets axes and a tooltip, and follows the dat
 
 Full details are in the [configuration reference](docs/src/content/docs/reference/configuration.md) of this repository.
 
+### Included pull requests not yet merged upstream
+
+Thanks to their authors. None of them changes the database.
+
+- [#373](https://github.com/gabehf/Koito/pull/373) by @patrikrog: fixes ListenBrainz history imports failing on decimal timestamps.
+- [#323](https://github.com/gabehf/Koito/pull/323) by @gbPagano: splits Spotify multi-artist credits in ListenBrainz imports and submissions.
+- [#370](https://github.com/gabehf/Koito/pull/370) by @olioby: `KOITO_BACKFILL_MEDIA_ON_STARTUP=false` skips fetching missing artist and album images and track durations at every startup. Default: `true`.
+- [#342](https://github.com/gabehf/Koito/pull/342) by @noisesfromspace: thousands separators in the all-time stats, following the browser locale.
+- [#395](https://github.com/gabehf/Koito/pull/395) by @Squiddim: Dracula and Nord themes.
+- [#380](https://github.com/gabehf/Koito/pull/380) by @otomir23: `started_at` in the now-playing API, for progress bars.
+- [#349](https://github.com/gabehf/Koito/pull/349) by @FibreTTP: Subsonic ping compatible with LMS.
+- [#334](https://github.com/gabehf/Koito/pull/334) and [#336](https://github.com/gabehf/Koito/pull/336) by @jgonet: faster SQLite writes and fewer duplicate image lookups.
+
 ### Docker image
 
 `ghcr.io/joffrey-b/koito:latest` is built from this repository for amd64 and arm64, on Alpine Linux, and rebuilt every week to pick up security updates. Each build is started and health-checked on both architectures before it is published.

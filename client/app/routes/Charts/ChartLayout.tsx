@@ -23,8 +23,6 @@ export default function ChartLayout<T>({
   endpoint,
   render,
 }: ChartLayoutProps<T>) {
-  const pgTitle = `${title} - Koito`;
-
   const fetcher = useFetcher();
   const location = useLocation();
   const navigate = useNavigate();
@@ -58,6 +56,26 @@ export default function ChartLayout<T>({
   // A single day (YYYY-MM-DD), e.g. from a click in the activity grid. Picking a period, year,
   // month or week clears it.
   const date = currentParams.get("date");
+
+  const longDateFormatter = new Intl.DateTimeFormat(undefined, {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+  const dateMatch = date?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const dayLabel = dateMatch
+    ? longDateFormatter.format(
+        new Date(
+          Number(dateMatch[1]),
+          Number(dateMatch[2]) - 1,
+          Number(dateMatch[3]),
+        ),
+      )
+    : null;
+  // The listens of a single day get the date as their heading instead of "Last Played".
+  const isDayOfListens = dayLabel !== null && title === "Last Played";
+  const heading = isDayOfListens ? dayLabel : title;
+  const pgTitle = `${heading} - Koito`;
 
   const updateParams = (params: Record<string, string | null>) => {
     const nextParams = new URLSearchParams(location.search);
@@ -154,20 +172,14 @@ export default function ChartLayout<T>({
   const weekOptions = Array.from({ length: 53 }, (_, i) => `${i + 1}`);
 
   const getDateRange = (): string => {
-    const formatter = new Intl.DateTimeFormat(undefined, {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
+    const formatter = longDateFormatter;
 
-    const dateMatch = date?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (dateMatch) {
-      const day = new Date(
-        Number(dateMatch[1]),
-        Number(dateMatch[2]) - 1,
-        Number(dateMatch[3]),
-      );
-      return `Listens on ${formatter.format(day)}`;
+    if (isDayOfListens) {
+      const plays = data?.total_record_count ?? 0;
+      return `${new Intl.NumberFormat().format(plays)} play${plays === 1 ? "" : "s"}`;
+    }
+    if (dayLabel) {
+      return dayLabel;
     }
 
     let from: Date;
@@ -237,7 +249,7 @@ export default function ChartLayout<T>({
       <meta property="og:title" content={pgTitle} />
       <meta name="description" content={pgTitle} />
       <div className="w-(100%-3) sm:w-17/20 mx-auto ml-3 sm:ml-18 mt-6 sm:mt-12">
-        <h1>{title}</h1>
+        <h1>{heading}</h1>
         <div className="flex flex-col items-start lg:flex-row sm:items-start gap-2 sm:gap-4">
           <PeriodSelector
             current={date ? "" : period}

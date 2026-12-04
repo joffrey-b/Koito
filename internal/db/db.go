@@ -28,6 +28,7 @@ type ArtistStore interface {
 	CountArtists(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewArtists(ctx context.Context, timeframe Timeframe) (int64, error)
 	ArtistsWithoutImages(ctx context.Context, from int32) ([]*models.Artist, error)
+	ArtistsMissingImages(ctx context.Context, limit int) ([]MissingImageItem, int64, error)
 }
 
 type AlbumStore interface {
@@ -47,6 +48,7 @@ type AlbumStore interface {
 	CountAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
 	AlbumsWithoutImages(ctx context.Context, from int32) ([]*models.Album, error)
+	AlbumsMissingImages(ctx context.Context, limit int) ([]MissingImageItem, int64, error)
 }
 
 type TrackStore interface {

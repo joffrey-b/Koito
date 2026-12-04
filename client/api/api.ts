@@ -89,6 +89,27 @@ function replaceImage(
   });
 }
 
+// Searches the enabled image sources again and, if an image is found, replaces the current one.
+// Responds 404 when no source has an image for the item.
+function refetchImage(
+  type: "album" | "artist",
+  id: number,
+): Promise<Response> {
+  return fetch(`/apis/web/v1/${type}/${id}/image/refetch`, {
+    method: "POST",
+  });
+}
+
+async function getMissingImages(
+  type: "album" | "artist",
+  limit = 50,
+): Promise<MissingImagesResponse> {
+  const r = await fetch(
+    `/apis/web/v1/images/missing?type=${type}&limit=${limit}`,
+  );
+  return handleJson<MissingImagesResponse>(r);
+}
+
 function mergeTracks(from: number, to: number): Promise<Response> {
   return fetch(`/apis/web/v1/track/${to}/merge`, {
     method: "POST",
@@ -315,6 +336,19 @@ export {
   getExport,
   submitListen,
   getRewindStats,
+  refetchImage,
+  getMissingImages,
+};
+type MissingImageItem = {
+  id: number;
+  name: string;
+  artists?: string[];
+  listen_count: number;
+};
+type MissingImagesResponse = {
+  type: "album" | "artist";
+  total: number;
+  items: MissingImageItem[];
 };
 type ImageList = {
   xs: string;
@@ -485,4 +519,6 @@ export type {
   Stats,
   RewindStats,
   ImageList,
+  MissingImageItem,
+  MissingImagesResponse,
 };

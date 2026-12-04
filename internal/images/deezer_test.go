@@ -1,0 +1,65 @@
+package images
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestCleanAlbumTitle(t *testing.T) {
+	cases := map[string]string{
+		// qualifiers that are removed
+		"Pure American Metal (EP)":                  "Pure American Metal",
+		"Pure American Metal [EP]":                  "Pure American Metal",
+		"Pure American Metal - EP":                  "Pure American Metal",
+		"Get Lucky - Single":                        "Get Lucky",
+		"Discovery (Deluxe Edition)":                "Discovery",
+		"Abbey Road (Remastered 2019)":              "Abbey Road",
+		"Abbey Road (2019 Remaster)":                "Abbey Road",
+		"Nevermind (30th Anniversary Super Deluxe)": "Nevermind",
+		"Rumours (Expanded Edition) [Remastered]":   "Rumours",
+		"Thriller (Special Edition)":                "Thriller",
+		"Hybrid Theory (Bonus Track Version)":       "Hybrid Theory",
+		"Album (Explicit)":                          "Album",
+		"  Spaced Out (Deluxe)  ":                   "Spaced Out",
+		// titles that must stay as they are
+		"Discovery":         "Discovery",
+		"Alive 2007 (Live)": "Alive 2007 (Live)",
+		"Deep Cuts":         "Deep Cuts",
+		"The EP":            "The EP",
+		"(EP)":              "(EP)",
+		"Singles":           "Singles",
+		"Version 2.0":       "Version 2.0",
+		"Random Access Memories (10th Anniversary) x": "Random Access Memories (10th Anniversary) x",
+	}
+	for in, want := range cases {
+		assert.Equal(t, want, cleanAlbumTitle(in), "cleanAlbumTitle(%q)", in)
+	}
+}
+
+func TestIsDeezerPlaceholder(t *testing.T) {
+	assert.True(t, isDeezerPlaceholder(""))
+	assert.True(t, isDeezerPlaceholder("https://cdn-images.dzcdn.net/images/artist//1000x1000-000000-80-0-0.jpg"))
+	assert.True(t, isDeezerPlaceholder("https://cdn-images.dzcdn.net/images/cover//1000x1000-000000-80-0-0.jpg"))
+	assert.False(t, isDeezerPlaceholder("https://cdn-images.dzcdn.net/images/artist/581693b4724a7fcfa754455101e13a44/1000x1000-000000-80-0-0.jpg"))
+	assert.False(t, isDeezerPlaceholder("https://cdn-images.dzcdn.net/images/cover/2e018122cb56986277102d2041a592c8/1000x1000-000000-80-0-0.jpg"))
+}
+
+func TestFindAlbumCover(t *testing.T) {
+	albums := []DeezerAlbum{
+		{Title: "Pure American Metal", CoverXL: "https://cdn-images.dzcdn.net/images/cover//1000x1000.jpg"},
+		{Title: "Pure American Metal (Deluxe)", CoverXL: "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg"},
+		{Title: "Discovery", CoverXL: "https://cdn-images.dzcdn.net/images/cover/def/1000x1000.jpg"},
+	}
+
+	// exact match, case-insensitive
+	assert.Equal(t, "https://cdn-images.dzcdn.net/images/cover/def/1000x1000.jpg", findAlbumCover(albums, "discovery", false))
+	// exact matching does not ignore edition qualifiers
+	assert.Equal(t, "", findAlbumCover(albums, "Discovery (Deluxe)", false))
+	// placeholder covers are skipped; with ignoreEdition the deluxe edition matches instead
+	assert.Equal(t, "", findAlbumCover(albums, "Pure American Metal", false))
+	assert.Equal(t, "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg", findAlbumCover(albums, "Pure American Metal", true))
+	// no match at all
+	assert.Equal(t, "", findAlbumCover(albums, "Homework", true))
+	assert.Equal(t, "", findAlbumCover(nil, "Homework", true))
+}

@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { Modal } from "./Modal";
-import { replaceImage, search, type SearchResponse } from "api/api";
+import {
+  refetchImage,
+  replaceImage,
+  search,
+  type SearchResponse,
+} from "api/api";
 import SearchResults from "./SearchModal/SearchResults";
 import { AsyncButton } from "../AsyncButton";
 import SubHeader from "../primitives/SubHeader";
@@ -24,6 +29,26 @@ export default function ImageReplaceModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [suggestedImgLoading, setSuggestedImgLoading] = useState(true);
+  const [refetching, setRefetching] = useState(false);
+
+  const doRefetch = () => {
+    setRefetching(true);
+    setError("");
+    refetchImage(type.toLowerCase() === "artist" ? "artist" : "album", id)
+      .then(async (r) => {
+        if (r.ok) {
+          window.location.reload();
+          return;
+        }
+        const body = await r.json().catch(() => ({}));
+        setError(body.error ?? `Search failed (${r.status})`);
+        setRefetching(false);
+      })
+      .catch((err) => {
+        setError(String(err));
+        setRefetching(false);
+      });
+  };
 
   const doImageReplace = (url: string) => {
     setLoading(true);
@@ -72,6 +97,20 @@ export default function ImageReplaceModal({
         ) : (
           ""
         )}
+        <div className="flex flex-col items-center mt-6 gap-2">
+          <SubHeader>Search Image Sources Again</SubHeader>
+          <p className="text-sm text-(--color-fg-secondary) text-center max-w-[400px]">
+            Looks for an image in the enabled sources and, if one is found,
+            replaces the current image.
+          </p>
+          <AsyncButton
+            loading={refetching}
+            disabled={loading}
+            onClick={doRefetch}
+          >
+            Search again
+          </AsyncButton>
+        </div>
         {type === "Album" && musicbrainzId ? (
           <div className="flex flex-col items-center mt-6">
             <SubHeader>Suggested Image (Click to Apply)</SubHeader>

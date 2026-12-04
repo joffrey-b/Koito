@@ -29,6 +29,19 @@ The "interest over time" graph also gets axes and a tooltip, and follows the dat
 
 Full details are in the [configuration reference](docs/src/content/docs/reference/configuration.md) of this repository.
 
+### Fork features
+
+None of them changes the database. Issue numbers refer to the upstream repository.
+
+- **Better cover art** ([#306](https://github.com/gabehf/Koito/issues/306)): when an album isn't found under its exact title, it is searched again without edition labels such as "(EP)", "- Single", "(Deluxe Edition)" or "(Remastered 2011)". Deezer's blank placeholder pictures are no longer saved as artist images.
+- **Search images again** ([#333](https://github.com/gabehf/Koito/issues/333)): a "Search again" button in the image dialog of albums and artists.
+- **Missing images** ([#344](https://github.com/gabehf/Koito/issues/344)): a settings tab listing the albums and artists without an image, most played first, with a button to search for each one or all of them.
+- **A day's listens** ([#304](https://github.com/gabehf/Koito/issues/304)): click a day in an activity grid to see what you listened to that day.
+- **Listening habits** ([#16](https://github.com/gabehf/Koito/issues/16)): a home page card showing when you listen, by hour of the day and day of the week, in minutes or plays.
+- **Time units** ([#269](https://github.com/gabehf/Koito/issues/269)): click the time listened in the all-time stats to switch between minutes, hours and days.
+- **Undated listens** ([#393](https://github.com/gabehf/Koito/issues/393)): listens imported without a date, stored as January 1st, 1970, still count in totals but no longer distort the days active, the average daily plays and the listening habits.
+- **Fixes**: the all-time stats no longer fail on a fresh install ([#301](https://github.com/gabehf/Koito/issues/301)), and a failed Cover Art Archive request no longer crashes Koito.
+
 ### Included pull requests not yet merged upstream
 
 Thanks to their authors. None of them changes the database.
@@ -94,6 +107,13 @@ services:
       - KOITO_CLOCK_FORMAT=24h
       - KOITO_WEEK_START=Monday
       - KOITO_CALENDAR_PERIODS=true
+    # Optional: lets Docker report whether Koito is up (upstream issue #364).
+    # Adjust the port if you changed KOITO_LISTEN_PORT.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4110/apis/web/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     restart: unless-stopped
 ```
 

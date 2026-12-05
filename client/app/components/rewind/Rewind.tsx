@@ -3,6 +3,9 @@ import RewindStatText from "./RewindStatText";
 import { RewindTopItem } from "./RewindTopItem";
 import RewindHighlights from "./RewindHighlights";
 import RewindMonths from "./RewindMonths";
+import ShareRewindModal from "./ShareRewindModal";
+import { useState } from "react";
+import { Share2 } from "lucide-react";
 import {
   formatTimeListened,
   TIME_UNIT_HINT,
@@ -22,6 +25,7 @@ const count = (n: number) => numberFormatter.format(n);
 
 export default function Rewind(props: Props) {
   const [timeUnit, cycleTimeUnit] = useTimeUnit();
+  const [shareOpen, setShareOpen] = useState(false);
 
   const artistimg = props.stats.top_artists[0]?.item.image;
   const albumimg = props.stats.top_albums[0]?.item.image;
@@ -44,7 +48,7 @@ export default function Rewind(props: Props) {
 
   return (
     <div className="flex flex-col gap-7 card pt-4 sm:pt-6 pb-8 sm:pb-12 px-4 sm:px-8 min-w-[350px]">
-      <div className="w-full text-start shrink-0 sm:ml-6">
+      <div className="w-full flex items-start justify-between gap-4 shrink-0 sm:pl-6">
         <span
           className="
             relative inline-block
@@ -63,6 +67,21 @@ export default function Rewind(props: Props) {
           />
           <h5 className="mb-2">{props.stats.title}</h5>
         </span>
+        <button
+          type="button"
+          onClick={() => setShareOpen(true)}
+          title="Share as an image"
+          className="flex items-center gap-1.5 mt-1 text-sm text-(--color-fg-secondary) hover:text-(--color-fg) cursor-pointer shrink-0"
+        >
+          <Share2 size={16} />
+          Share
+        </button>
+        <ShareRewindModal
+          open={shareOpen}
+          setOpen={setShareOpen}
+          stats={props.stats}
+          timeUnit={timeUnit}
+        />
       </div>
       <RewindTopItem
         title="Top Artist"

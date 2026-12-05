@@ -2,6 +2,7 @@ import { type RewindStats } from "api/api";
 import RewindStatText from "./RewindStatText";
 import { RewindTopItem } from "./RewindTopItem";
 import RewindHighlights from "./RewindHighlights";
+import RewindMonths from "./RewindMonths";
 import {
   formatTimeListened,
   TIME_UNIT_HINT,
@@ -92,6 +93,10 @@ export default function Rewind(props: Props) {
         timeUnit={timeUnit}
         previousLabel={props.previousLabel}
       />
+
+      {props.stats.months && (
+        <RewindMonths months={props.stats.months} timeUnit={timeUnit} />
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-5">
         <RewindStatText

@@ -507,6 +507,13 @@ type RewindStats = {
   biggest_day?: { date: string; listens: number; seconds: number }; // date: YYYY-MM-DD
   best_discovery?: Artist; // listen_count and time_listened are for the period
   previous?: { minutes_listened: number; plays: number }; // the month or year before
+  // Yearly Rewinds only: January to December. top_artist.listen_count is for the month.
+  months?: {
+    month: number;
+    listens: number;
+    seconds: number;
+    top_artist?: Artist;
+  }[];
 };
 
 export type {

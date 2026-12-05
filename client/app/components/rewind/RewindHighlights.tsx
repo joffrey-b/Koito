@@ -9,6 +9,7 @@ import {
   type TimeUnit,
 } from "~/hooks/useTimeUnit";
 import Image from "../primitives/Image";
+import { favouriteTime, parseDay } from "./rewindData";
 
 interface Props {
   stats: RewindStats;
@@ -25,21 +26,6 @@ const plays = (n: number) =>
 function timeText(seconds: number, unit: TimeUnit) {
   const value = formatTimeListened(Math.floor(seconds / 60), unit);
   return `${value} ${timeUnitLabel(unit, value)}`;
-}
-
-// Parses YYYY-MM-DD as a local calendar date.
-function parseDay(date: string): Date | null {
-  const m = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
-}
-
-// Index of the largest value; the first one wins ties. -1 when all are 0.
-function peak(values: number[]): number {
-  let best = -1;
-  values.forEach((v, i) => {
-    if (v > 0 && (best === -1 || v > values[best])) best = i;
-  });
-  return best;
 }
 
 function Tile({
@@ -68,20 +54,18 @@ export default function RewindHighlights({
   const tiles: React.ReactNode[] = [];
 
   // Favourite day of the week and hour of the day, by number of plays.
-  if (stats.habits) {
-    const day = peak(stats.habits.by_weekday.map((b) => b.listens));
-    const hour = peak(stats.habits.by_hour.map((b) => b.listens));
-    if (day !== -1 && hour !== -1) {
-      tiles.push(
-        <Tile key="time" label="Favourite time">
-          <p className="text-2xl font-semibold">{WEEKDAY_LONG[day]}s</p>
-          <p className="text-sm text-(--color-fg-secondary)">
-            Busiest hour: {formatHour(hour, clockFormat, true)} –{" "}
-            {formatHour((hour + 1) % 24, clockFormat, true)}
-          </p>
-        </Tile>,
-      );
-    }
+  const favourite = favouriteTime(stats.habits);
+  if (favourite) {
+    const { weekday, hour } = favourite;
+    tiles.push(
+      <Tile key="time" label="Favourite time">
+        <p className="text-2xl font-semibold">{WEEKDAY_LONG[weekday]}s</p>
+        <p className="text-sm text-(--color-fg-secondary)">
+          Busiest hour: {formatHour(hour, clockFormat, true)} –{" "}
+          {formatHour((hour + 1) % 24, clockFormat, true)}
+        </p>
+      </Tile>,
+    );
   }
 
   // The day with the most plays, linked to that day's listens.

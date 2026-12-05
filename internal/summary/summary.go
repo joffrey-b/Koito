@@ -31,6 +31,7 @@ type Summary struct {
 	BiggestDay    *db.DayListening    `json:"biggest_day,omitempty"`
 	BestDiscovery *models.Artist      `json:"best_discovery,omitempty"` // ListenCount and TimeListened are for the timeframe
 	Previous      *PeriodTotals       `json:"previous,omitempty"`       // the month or year before, for comparison
+	Months        []MonthListening    `json:"months,omitempty"`         // yearly summaries only
 }
 
 // PeriodTotals is how much was listened to in a period.
@@ -39,21 +40,23 @@ type PeriodTotals struct {
 	Plays           int `json:"plays"`
 }
 
+// isCalendarSummary reports whether tf is a calendar year or month: a Year, with or without a Month,
+// and no range or period, which would take precedence over them (see TimeframeToTimeRange).
+func isCalendarSummary(tf db.Timeframe) bool {
+	return tf.Year != 0 && tf.Week == 0 && tf.From.IsZero() && tf.FromUnix == 0 && tf.Period.IsZero()
+}
+
 // previousTimeframe returns the month or year before a summary of a calendar month or year.
 func previousTimeframe(tf db.Timeframe) (db.Timeframe, bool) {
-	// An explicit range or a period takes precedence over the year and month (see
-	// TimeframeToTimeRange), so the summary would not be of a calendar month or year.
-	if !tf.From.IsZero() || tf.FromUnix != 0 || !tf.Period.IsZero() {
+	if !isCalendarSummary(tf) {
 		return db.Timeframe{}, false
 	}
 	switch {
-	case tf.Year != 0 && tf.Month != 0 && tf.Week == 0:
+	case tf.Month != 0:
 		prev := time.Date(tf.Year, time.Month(tf.Month)-1, 1, 0, 0, 0, 0, time.UTC)
 		return db.Timeframe{Year: prev.Year(), Month: int(prev.Month()), Timezone: tf.Timezone}, true
-	case tf.Year != 0 && tf.Month == 0 && tf.Week == 0:
-		return db.Timeframe{Year: tf.Year - 1, Timezone: tf.Timezone}, true
 	default:
-		return db.Timeframe{}, false
+		return db.Timeframe{Year: tf.Year - 1, Timezone: tf.Timezone}, true
 	}
 }
 
@@ -184,6 +187,9 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 	summary.NewArtists = int(tmp)
 
 	if err := addHighlights(ctx, store, timeframe, summary); err != nil {
+		return nil, fmt.Errorf("GenerateSummary: %w", err)
+	}
+	if err := addMonths(ctx, store, timeframe, summary); err != nil {
 		return nil, fmt.Errorf("GenerateSummary: %w", err)
 	}
 

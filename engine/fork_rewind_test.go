@@ -84,6 +84,9 @@ func TestRewindHighlights(t *testing.T) {
 		require.NotNil(t, s.Previous)
 		assert.Equal(t, summary.PeriodTotals{MinutesListened: 3, Plays: 2}, *s.Previous)
 
+		// Months only come with yearly summaries.
+		assert.Nil(t, s.Months)
+
 		require.NotNil(t, s.Habits)
 		// The 14th and the 21st are the same weekday: 3 + 1 listens.
 		day := at(2025, time.February, 14, 0).Weekday()
@@ -114,6 +117,30 @@ func TestRewindHighlights(t *testing.T) {
 		assert.Equal(t, artistB, s.BestDiscovery.ID)
 		// 2024 has a listen, but its history only covers it from June: no comparison.
 		assert.Nil(t, s.Previous)
+
+		// Month by month: A tops January (2 plays) and February (3 plays, against B's 2).
+		require.Len(t, s.Months, 12)
+		for i, m := range s.Months {
+			assert.Equal(t, i+1, m.Month)
+		}
+		jan, feb, mar := s.Months[0], s.Months[1], s.Months[2]
+		assert.EqualValues(t, 2, jan.Listens)
+		assert.EqualValues(t, 200, jan.Seconds)
+		require.NotNil(t, jan.TopArtist)
+		assert.Equal(t, artistA, jan.TopArtist.ID)
+		assert.EqualValues(t, 2, jan.TopArtist.ListenCount)
+		assert.EqualValues(t, 5, feb.Listens)
+		assert.EqualValues(t, 500, feb.Seconds)
+		require.NotNil(t, feb.TopArtist)
+		assert.Equal(t, artistA, feb.TopArtist.ID)
+		assert.EqualValues(t, 3, feb.TopArtist.ListenCount)
+		assert.Zero(t, mar.Listens)
+		assert.Nil(t, mar.TopArtist)
+		var total int64
+		for _, m := range s.Months {
+			total += m.Listens
+		}
+		assert.EqualValues(t, s.Plays, total)
 	})
 
 	t.Run("no discovery where the history starts", func(t *testing.T) {

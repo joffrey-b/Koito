@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RewindStats } from "api/api";
 import { Modal } from "../modals/Modal";
 import SubHeader from "../primitives/SubHeader";
@@ -31,26 +31,34 @@ export default function ShareRewindModal({ open, setOpen, stats, timeUnit }: Pro
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState("");
 
+  // The image is kept while the modal fades out, so closing doesn't flash the loading text. It is
+  // cleared when the modal opens again, as the Rewind or the theme may have changed, and the last
+  // one is released when the component goes away.
+  const urlRef = useRef<string | null>(null);
+  const replaceUrl = (next: string | null) => {
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    urlRef.current = next;
+    setUrl(next);
+  };
+  useEffect(() => () => replaceUrl(null), []);
+
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    let objectUrl: string | null = null;
     setError("");
+    setFile(null);
+    replaceUrl(null);
     renderRewindImage({ stats, theme, timeUnit, dateFormat, clockFormat })
       .then((blob) => {
         if (cancelled) return;
-        objectUrl = URL.createObjectURL(blob);
         setFile(new File([blob], fileNameFor(stats.title), { type: "image/png" }));
-        setUrl(objectUrl);
+        replaceUrl(URL.createObjectURL(blob));
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
       });
     return () => {
       cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      setFile(null);
-      setUrl(null);
     };
   }, [open, stats, theme, timeUnit, dateFormat, clockFormat]);
 

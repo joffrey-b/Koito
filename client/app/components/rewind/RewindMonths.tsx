@@ -8,7 +8,7 @@ import {
   type TimeUnit,
 } from "~/hooks/useTimeUnit";
 import Image from "../primitives/Image";
-import { MONTHS, monthValues, peak } from "./rewindData";
+import { MONTHS, measureMonths } from "./rewindData";
 
 interface Props {
   months: NonNullable<RewindStats["months"]>;
@@ -29,8 +29,11 @@ const numberFormatter = new Intl.NumberFormat();
 const plays = (n: number) =>
   `${numberFormatter.format(n)} play${n === 1 ? "" : "s"}`;
 
+// Whole minutes, the same for a bar, its tooltip and the top month, as everywhere in the app.
+const minutesOf = (seconds: number) => Math.floor(seconds / 60);
+
 function timeText(seconds: number, unit: TimeUnit) {
-  const value = formatTimeListened(Math.floor(seconds / 60), unit);
+  const value = formatTimeListened(minutesOf(seconds), unit);
   return `${value} ${timeUnitLabel(unit, value)}`;
 }
 
@@ -67,14 +70,14 @@ function MonthTooltip({
 // month's most played artist.
 export default function RewindMonths({ months, timeUnit }: Props) {
   const { theme } = useTheme();
-  const { values, unit } = monthValues(months);
-  const topIndex = peak(values);
+  const { unit, top: topIndex } = measureMonths(months);
   if (topIndex === -1) return null;
 
   const data: Datum[] = months.map((m, i) => ({
     label: MONTHS[i].slice(0, 3),
     title: MONTHS[i],
-    value: unit === "minutes" ? inUnit(values[i], timeUnit) : values[i],
+    value:
+      unit === "minutes" ? inUnit(minutesOf(m.seconds), timeUnit) : m.listens,
     listens: m.listens,
     seconds: m.seconds,
     top: i === topIndex,

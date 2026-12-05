@@ -32,14 +32,21 @@ export function favouriteTime(
   return weekday === -1 || hour === -1 ? null : { weekday, hour };
 }
 
-// The value a month's bar shows: minutes when the year has track durations, plays otherwise.
-export function monthValues(
-  months: { listens: number; seconds: number }[],
-): { values: number[]; unit: "minutes" | "plays" } {
-  const hasTime = months.some((m) => m.seconds > 0);
-  return hasTime
-    ? { values: months.map((m) => Math.round(m.seconds / 60)), unit: "minutes" }
-    : { values: months.map((m) => m.listens), unit: "plays" };
+// How a year's months are measured: in time listened when every month with plays has track
+// durations, in plays otherwise, as a month of plays without durations (e.g. imported ones) would
+// show an empty bar and could never be the top month. top is the index of the top month, from the
+// exact seconds or plays, or -1 when nothing was played.
+export function measureMonths(months: { listens: number; seconds: number }[]): {
+  unit: "minutes" | "plays";
+  top: number;
+} {
+  const useTime =
+    months.some((m) => m.seconds > 0) &&
+    months.every((m) => m.listens === 0 || m.seconds > 0);
+  return {
+    unit: useTime ? "minutes" : "plays",
+    top: peak(months.map((m) => (useTime ? m.seconds : m.listens))),
+  };
 }
 
 export const MONTHS = [

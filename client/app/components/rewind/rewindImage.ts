@@ -7,7 +7,7 @@ import {
   timeUnitLabel,
   type TimeUnit,
 } from "~/hooks/useTimeUnit";
-import { favouriteTime, MONTHS, monthValues, parseDay, peak } from "./rewindData";
+import { favouriteTime, measureMonths, MONTHS, parseDay } from "./rewindData";
 
 // Draws a Rewind as a 1080 × 1920 PNG, the size of a phone story, in the user's theme, with the
 // same fonts as the app. Everything is drawn on a canvas in the browser: no library, no server.
@@ -247,7 +247,8 @@ export async function renderRewindImage(o: RewindImageOptions): Promise<Blob> {
     ctx.fillText(label, x, 1645);
   });
 
-  // Up to three highlights, as "label  value" lines, the most telling first.
+  // Up to three highlights, as "label  value" lines, the most telling first. A yearly image has
+  // its top month, so its biggest day, one day of the year, is usually left out.
   const lines: [string, string][] = [];
   const favourite = favouriteTime(stats.habits);
   if (favourite) {
@@ -258,7 +259,7 @@ export async function renderRewindImage(o: RewindImageOptions): Promise<Blob> {
   }
   if (stats.best_discovery) lines.push(["Best discovery", stats.best_discovery.name]);
   if (stats.months) {
-    const top = peak(monthValues(stats.months).values);
+    const { top } = measureMonths(stats.months);
     if (top !== -1) lines.push(["Top month", MONTHS[top]]);
   }
   const biggestDay = stats.biggest_day && parseDay(stats.biggest_day.date);

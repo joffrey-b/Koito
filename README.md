@@ -41,6 +41,7 @@ None of them changes the database. Issue numbers refer to the upstream repositor
 - **Rewind highlights**: each monthly or yearly Rewind shows your favourite day and hour, your biggest day (linked to that day's listens), your best discovery (the most played artist first heard in that period) and a comparison with the month or year before, when your history covers it. Yearly Rewinds add a month-by-month chart with your top month and each month's top artist. A **Play** button presents a Rewind as a story, one full-screen slide at a time, and a **Share** button turns it into an image the size of a phone story, in your theme, to download or share. Its numbers get thousands separators and the minutes/hours/days switch, and its per-day averages count the right number of days.
 - **Time units** ([#269](https://github.com/gabehf/Koito/issues/269)): click the time listened, in the all-time stats or on an artist, album or track page, to switch between minutes, hours and days.
 - **Undated listens** ([#393](https://github.com/gabehf/Koito/issues/393)): listens imported without a date, stored as January 1st, 1970, still count in totals but no longer distort the days active, the average daily plays, the listening habits or the first-listen dates (no more "Listening since 01/01/1970").
+- **Deezer import**: drop Deezer's data export into the `import` folder (see the included pull requests below).
 - **Fixes**: the all-time stats no longer fail on a fresh install ([#301](https://github.com/gabehf/Koito/issues/301)), days active are counted in your timezone rather than in UTC, and a failed Cover Art Archive request no longer crashes Koito.
 
 ### Included pull requests not yet merged upstream
@@ -55,6 +56,7 @@ Thanks to their authors. None of them changes the database.
 - [#380](https://github.com/gabehf/Koito/pull/380) by @otomir23: `started_at` in the now-playing API, for progress bars.
 - [#349](https://github.com/gabehf/Koito/pull/349) by @FibreTTP: Subsonic ping compatible with LMS.
 - [#334](https://github.com/gabehf/Koito/pull/334) and [#336](https://github.com/gabehf/Koito/pull/336) by @jgonet: faster SQLite writes and fewer duplicate image lookups.
+- [#376](https://github.com/gabehf/Koito/pull/376) by @antedebaas: import of Deezer's data export (`.xlsx`). Adapted in this fork: plays under 30 seconds are skipped, the time played is no longer taken as the track's length, a workbook with only the listening history also works, and the export's personal data sheets are not read. See the [import guide](docs/src/content/docs/guides/importing.md#deezer).
 
 ### Docker image
 

@@ -9,6 +9,7 @@ Koito currently supports the following sources to import data from:
 - Maloja
 - LastFM (using https://lastfm.ghan.nl/export/)
 - ListenBrainz
+- Deezer
 
 :::note
 ListenBrainz and LastFM imports can take a long time for large imports due to MusicBrainz requests being throttled at one per second. If you want these imports to go faster, you can [disable MusicBrainz](/reference/configuration/#koito_disable_musicbrainz) in the config while running the importer.
@@ -54,3 +55,18 @@ Create a ListenBrainz export file using [the export tool on the ListenBrainz web
 folder in your config directory. Once you restart Koito, your ListenBrainz activity will immediately start being imported.
 
 Koito relies on file names to find files to import. If the files aren't being imported automatically, make sure they contain `listenbrainz` in the file name.
+
+## Deezer
+
+Request a copy of your personal data from Deezer, in the privacy section of your account settings. Deezer sends an `.xlsx`
+file; place it into the `import` folder in your config directory and restart Koito.
+
+Only the `10_listeningHistory` sheet is read; the other sheets of the export, with your personal details, are ignored. A workbook
+containing only the listening history also works, as long as its first sheet keeps the `Song Title`, `Artist` and `Date` columns
+(and `Album Title` and `Listening Time` if you have them).
+
+Deezer lists every track you started, including the ones skipped after a few seconds, so plays shorter than 30 seconds are left out,
+like Last.fm and ListenBrainz do. Deezer's dates are in UTC.
+
+Koito relies on file names to find files to import. If the file isn't being imported automatically, make sure its name contains
+`deezer` and ends in `.xlsx`.

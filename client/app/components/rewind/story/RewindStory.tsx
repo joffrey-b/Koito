@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import { average } from "color.js";
-import { Pause, Play, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import type { RewindStats } from "api/api";
 import type { TimeUnit } from "~/hooks/useTimeUnit";
 import { useAppContext } from "~/providers/AppProvider";
@@ -63,7 +63,17 @@ function StoryPlayer({
         onReplay: () => setIndex(0),
         onClose,
       }),
-    [stats, timeUnit, includeTime, dateFormat, clockFormat, weekStart, previousLabel, onShare, onClose],
+    [
+      stats,
+      timeUnit,
+      includeTime,
+      dateFormat,
+      clockFormat,
+      weekStart,
+      previousLabel,
+      onShare,
+      onClose,
+    ],
   );
   const slide = slides[Math.min(index, slides.length - 1)];
   const last = slides.length - 1;
@@ -86,7 +96,8 @@ function StoryPlayer({
       average(s.image, { amount: 1 })
         .then((c) => {
           const [r, g, b] = c as [number, number, number];
-          if (!cancelled) setTints((t) => ({ ...t, [s.key]: `rgb(${r}, ${g}, ${b})` }));
+          if (!cancelled)
+            setTints((t) => ({ ...t, [s.key]: `rgb(${r}, ${g}, ${b})` }));
         })
         .catch(() => {});
     }
@@ -122,7 +133,10 @@ function StoryPlayer({
     if (focusable.length === 0) {
       e.preventDefault();
       frame.focus();
-    } else if (e.shiftKey && (active === focusable[0] || !frame.contains(active))) {
+    } else if (
+      e.shiftKey &&
+      (active === focusable[0] || !frame.contains(active))
+    ) {
       e.preventDefault();
       focusable[focusable.length - 1].focus();
     } else if (
@@ -201,82 +215,114 @@ function StoryPlayer({
       aria-modal="true"
       aria-label={stats.title.replace(/\s+/g, " ").trim()}
     >
+      {/* The frame and its arrows; Tab and the initial focus stay within it. */}
       <div
         ref={frameRef}
         tabIndex={-1}
-        className="relative w-full h-full sm:h-[min(92vh,860px)] sm:w-auto sm:aspect-[9/16] sm:rounded-2xl overflow-hidden bg-(--color-bg) color-fg outline-none select-none touch-manipulation"
+        className="relative w-full h-full sm:w-auto sm:h-auto outline-none"
       >
-        <div
-          className="absolute inset-0 transition-[background] duration-700"
-          style={{
-            background: `radial-gradient(120% 70% at 50% 0%, ${tint} 0%, transparent 75%)`,
-            opacity: 0.45,
-          }}
-          aria-hidden
-        />
-
-        {/* Progress: one bar per slide; the current bar's animation times the slide. */}
-        <div className="absolute top-3 left-3 right-3 flex gap-1 z-10">
-          {slides.map((s, i) => (
-            <div
-              key={s.key}
-              className="h-1 flex-1 rounded-full bg-(--color-fg-tertiary)/40 overflow-hidden"
-            >
-              {i < index || (i === index && s.durationMs === undefined) ? (
-                <div className="h-full w-full bg-(--color-fg)" />
-              ) : i === index ? (
-                <div
-                  key={`${index}-${s.key}-${restart}`}
-                  className="h-full bg-(--color-fg) rewind-story-progress"
-                  style={{
-                    animationDuration: `${s.durationMs}ms`,
-                    animationPlayState: paused || held ? "paused" : "running",
-                  }}
-                  onAnimationEnd={next}
-                />
-              ) : null}
-            </div>
-          ))}
-        </div>
-
-        <div className="absolute top-7 right-3 flex gap-2 z-10">
-          <button
-            type="button"
-            title={paused ? "Play" : "Pause"}
-            aria-label={paused ? "Play" : "Pause"}
-            className="p-1.5 rounded-full hover:bg-(--color-bg-secondary) cursor-pointer"
-            onClick={() => setPaused((p) => !p)}
-          >
-            {paused ? <Play size={18} /> : <Pause size={18} />}
-          </button>
-          <button
-            type="button"
-            title="Close"
-            aria-label="Close"
-            className="p-1.5 rounded-full hover:bg-(--color-bg-secondary) cursor-pointer"
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <div
-          className="relative h-full flex items-center justify-center px-8 pt-16 pb-10"
-          onPointerDown={onPointerDown}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
-          onPointerLeave={onPointerCancel}
-          // Holding pauses the story: no long-press menu on phones.
-          onContextMenu={(e) => e.preventDefault()}
-        >
+        <div className="relative w-full h-full sm:h-[min(92vh,860px)] sm:w-auto sm:aspect-[9/16] sm:rounded-2xl overflow-hidden bg-(--color-bg) color-fg select-none touch-manipulation">
           <div
-            key={`${slide.key}-${restart}`}
-            className="rewind-story-enter flex flex-col items-center text-center gap-2 w-full"
+            className="absolute inset-0 transition-[background] duration-700"
+            style={{
+              background: `radial-gradient(120% 70% at 50% 0%, ${tint} 0%, transparent 75%)`,
+              opacity: 0.45,
+            }}
+            aria-hidden
+          />
+
+          {/* Progress: one bar per slide; the current bar's animation times the slide. */}
+          <div className="absolute top-3 left-3 right-3 flex gap-1 z-10">
+            {slides.map((s, i) => (
+              <div
+                key={s.key}
+                className="h-1 flex-1 rounded-full bg-(--color-fg-tertiary)/40 overflow-hidden"
+              >
+                {i < index || (i === index && s.durationMs === undefined) ? (
+                  <div className="h-full w-full bg-(--color-fg)" />
+                ) : i === index ? (
+                  <div
+                    key={`${index}-${s.key}-${restart}`}
+                    className="h-full bg-(--color-fg) rewind-story-progress"
+                    style={{
+                      animationDuration: `${s.durationMs}ms`,
+                      animationPlayState: paused || held ? "paused" : "running",
+                    }}
+                    onAnimationEnd={next}
+                  />
+                ) : null}
+              </div>
+            ))}
+          </div>
+
+          <div className="absolute top-7 right-3 flex gap-2 z-10">
+            <button
+              type="button"
+              title={paused ? "Play" : "Pause"}
+              aria-label={paused ? "Play" : "Pause"}
+              className="p-1.5 rounded-full hover:bg-(--color-bg-secondary) cursor-pointer"
+              onClick={() => setPaused((p) => !p)}
+            >
+              {paused ? <Play size={18} /> : <Pause size={18} />}
+            </button>
+            <button
+              type="button"
+              title="Close"
+              aria-label="Close"
+              className="p-1.5 rounded-full hover:bg-(--color-bg-secondary) cursor-pointer"
+              onClick={onClose}
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div
+            className="relative h-full flex items-center justify-center px-8 pt-16 pb-10"
+            onPointerDown={onPointerDown}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerCancel}
+            onPointerLeave={onPointerCancel}
+            // Holding pauses the story: no long-press menu on phones.
+            onContextMenu={(e) => e.preventDefault()}
           >
-            {slide.content}
+            <div
+              key={`${slide.key}-${restart}`}
+              className="rewind-story-enter flex flex-col items-center text-center gap-2 w-full"
+            >
+              {slide.content}
+            </div>
           </div>
         </div>
+
+        {/* Arrows that show the sides can be tapped: outside the frame on large screens, on its
+          edges on phones. None before the first slide or after the last one. */}
+        {index > 0 && (
+          <button
+            type="button"
+            onClick={prev}
+            title="Previous"
+            aria-label="Previous slide"
+            className={`${arrowClasses} left-2 sm:-left-16`}
+          >
+            <ChevronLeft size={24} />
+          </button>
+        )}
+        {index < last && (
+          <button
+            type="button"
+            onClick={next}
+            title="Next"
+            aria-label="Next slide"
+            className={`${arrowClasses} right-2 sm:-right-16`}
+          >
+            <ChevronRight size={24} />
+          </button>
+        )}
       </div>
     </div>
   );
 }
+
+const arrowClasses =
+  "absolute z-20 top-1/2 -translate-y-1/2 p-1.5 sm:p-2 rounded-full cursor-pointer " +
+  "bg-(--color-bg)/50 sm:bg-(--color-bg-secondary) text-(--color-fg) opacity-70 hover:opacity-100";

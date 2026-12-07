@@ -1,0 +1,53 @@
+/* Animations of the Rewind story. Movement is dropped when the user prefers reduced motion; the
+   progress bar, which only tells how long a slide lasts, is kept. */
+
+@keyframes rewind-story-progress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+@keyframes rewind-story-enter {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rewind-story-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.rewind-story-progress {
+  animation-name: rewind-story-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.rewind-story-enter {
+  animation: rewind-story-enter 600ms ease-out both;
+}
+
+.rewind-story-grow {
+  transform-origin: bottom;
+  animation: rewind-story-grow 700ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rewind-story-enter,
+  .rewind-story-grow {
+    animation: none;
+  }
+}

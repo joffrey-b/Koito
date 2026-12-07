@@ -4,8 +4,9 @@ import { RewindTopItem } from "./RewindTopItem";
 import RewindHighlights from "./RewindHighlights";
 import RewindMonths from "./RewindMonths";
 import ShareRewindModal from "./ShareRewindModal";
-import { useState } from "react";
-import { Share2 } from "lucide-react";
+import RewindStory from "./story/RewindStory";
+import { useCallback, useState } from "react";
+import { Play, Share2 } from "lucide-react";
 import {
   formatTimeListened,
   TIME_UNIT_HINT,
@@ -26,6 +27,12 @@ const count = (n: number) => numberFormatter.format(n);
 export default function Rewind(props: Props) {
   const [timeUnit, cycleTimeUnit] = useTimeUnit();
   const [shareOpen, setShareOpen] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(false);
+  const closeStory = useCallback(() => setStoryOpen(false), []);
+  const shareFromStory = useCallback(() => {
+    setStoryOpen(false);
+    setShareOpen(true);
+  }, []);
 
   const artistimg = props.stats.top_artists[0]?.item.image;
   const albumimg = props.stats.top_albums[0]?.item.image;
@@ -67,15 +74,34 @@ export default function Rewind(props: Props) {
           />
           <h5 className="mb-2">{props.stats.title}</h5>
         </span>
-        <button
-          type="button"
-          onClick={() => setShareOpen(true)}
-          title="Share as an image"
-          className="flex items-center gap-1.5 mt-1 text-sm text-(--color-fg-secondary) hover:text-(--color-fg) cursor-pointer shrink-0"
-        >
-          <Share2 size={16} />
-          Share
-        </button>
+        <div className="flex items-center gap-4 mt-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setStoryOpen(true)}
+            title="Play as a story"
+            className="flex items-center gap-1.5 text-sm text-(--color-fg-secondary) hover:text-(--color-fg) cursor-pointer"
+          >
+            <Play size={16} />
+            Play
+          </button>
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            title="Share as an image"
+            className="flex items-center gap-1.5 text-sm text-(--color-fg-secondary) hover:text-(--color-fg) cursor-pointer"
+          >
+            <Share2 size={16} />
+            Share
+          </button>
+        </div>
+        <RewindStory
+          open={storyOpen}
+          onClose={closeStory}
+          onShare={shareFromStory}
+          stats={props.stats}
+          timeUnit={timeUnit}
+          previousLabel={props.previousLabel}
+        />
         <ShareRewindModal
           open={shareOpen}
           setOpen={setShareOpen}

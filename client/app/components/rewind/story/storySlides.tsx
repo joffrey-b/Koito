@@ -27,7 +27,8 @@ export interface Slide {
   key: string;
   // An image whose colour tints the slide's background.
   image?: string;
-  // How long the slide stays before the next one; undefined for the last slide, which stays.
+  // How long the slide's progress bar takes to fill, after which the story moves on. The last
+  // slide's bar fills the same way, then the slide stays.
   durationMs?: number;
   content: ReactNode;
 }
@@ -410,6 +411,7 @@ export function buildSlides(c: SlideContext): Slide[] {
 
   slides.push({
     key: "outro",
+    durationMs: 6000,
     content: (
       <>
         <Label>That was your {period}</Label>

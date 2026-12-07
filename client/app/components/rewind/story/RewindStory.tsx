@@ -248,6 +248,7 @@ function StoryPlayer({
                       animationDuration: `${s.durationMs}ms`,
                       animationPlayState: paused || held ? "paused" : "running",
                     }}
+                    // On the last slide, next() keeps the index: the full bar stays.
                     onAnimationEnd={next}
                   />
                 ) : null}

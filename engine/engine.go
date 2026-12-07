@@ -294,7 +294,15 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 		if file.IsDir() {
 			continue
 		}
-		if strings.Contains(file.Name(), "Streaming_History_Audio") {
+		// Deezer exports are checked first, by name and extension, so that a name such as
+		// "koito-deezer.xlsx" isn't taken for another importer's file.
+		if name := strings.ToLower(file.Name()); strings.Contains(name, "deezer") && strings.HasSuffix(name, ".xlsx") {
+			l.Info().Msgf("Importer: Import file %s detected as being a Deezer export", file.Name())
+			err := importer.ImportDeezerFile(logger.NewContext(l), store, mbzc, file.Name())
+			if err != nil {
+				l.Err(err).Msgf("Importer: Failed to import file: %s", file.Name())
+			}
+		} else if strings.Contains(file.Name(), "Streaming_History_Audio") {
 			l.Info().Msgf("Importer: Import file %s detecting as being Spotify export", file.Name())
 			err := importer.ImportSpotifyFile(logger.NewContext(l), store, mbzc, file.Name())
 			if err != nil {
@@ -321,12 +329,6 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 		} else if strings.Contains(file.Name(), "koito") {
 			l.Info().Msgf("Importer: Import file %s detecting as being Koito export", file.Name())
 			err := importer.ImportKoitoFile(logger.NewContext(l), store, file.Name())
-			if err != nil {
-				l.Err(err).Msgf("Importer: Failed to import file: %s", file.Name())
-			}
-		} else if name := strings.ToLower(file.Name()); strings.Contains(name, "deezer") && strings.HasSuffix(name, ".xlsx") {
-			l.Info().Msgf("Importer: Import file %s detected as being a Deezer export", file.Name())
-			err := importer.ImportDeezerFile(logger.NewContext(l), store, mbzc, file.Name())
 			if err != nil {
 				l.Err(err).Msgf("Importer: Failed to import file: %s", file.Name())
 			}

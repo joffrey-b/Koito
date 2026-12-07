@@ -3,6 +3,7 @@ package images
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -48,7 +49,50 @@ const (
 	deezerBaseUrl       = "https://api.deezer.com"
 	albumImageEndpoint  = "/search/album?q=%s"
 	artistImageEndpoint = "/search/artist?q=%s"
+	trackByISRCEndpoint = "/track/isrc:%s"
 )
+
+// ErrDeezerDisabled is returned by Deezer lookups when Deezer is disabled (KOITO_DISABLE_DEEZER).
+var ErrDeezerDisabled = errors.New("deezer is disabled")
+
+// ErrTrackNotFound is returned when Deezer has no track with the given ISRC.
+var ErrTrackNotFound = errors.New("track not found")
+
+type deezerTrack struct {
+	Duration int `json:"duration"` // seconds
+	Error    *struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+// TrackLength returns the length, in seconds, of the Deezer track with the given ISRC.
+func (c *DeezerClient) TrackLength(ctx context.Context, isrc string) (int, error) {
+	resp := new(deezerTrack)
+	if err := c.getEntity(ctx, fmt.Sprintf(trackByISRCEndpoint, url.PathEscape(isrc)), resp); err != nil {
+		return 0, fmt.Errorf("TrackLength: %w", err)
+	}
+	if resp.Error != nil {
+		if resp.Error.Code == 800 { // "no data"
+			return 0, ErrTrackNotFound
+		}
+		return 0, fmt.Errorf("TrackLength: Deezer error %d: %s", resp.Error.Code, resp.Error.Message)
+	}
+	if resp.Duration <= 0 {
+		return 0, ErrTrackNotFound
+	}
+	return resp.Duration, nil
+}
+
+// DeezerTrackLength returns the length, in seconds, of the track with the given ISRC on Deezer. It
+// returns ErrDeezerDisabled when Deezer is disabled, and ErrTrackNotFound when Deezer doesn't have
+// the track.
+func DeezerTrackLength(ctx context.Context, isrc string) (int, error) {
+	if !imgsrc.deezerEnabled || imgsrc.deezerC == nil {
+		return 0, ErrDeezerDisabled
+	}
+	return imgsrc.deezerC.TrackLength(ctx, isrc)
+}
 
 func NewDeezerClient() *DeezerClient {
 	ret := new(DeezerClient)

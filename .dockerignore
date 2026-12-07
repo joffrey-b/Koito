@@ -4,3 +4,5 @@ client/node_modules
 client/build
 client/.react-router
 docs/node_modules
+# Spreadsheets kept next to the code, such as a Deezer export with personal data, are never sent to the build.
+**/*.xlsx

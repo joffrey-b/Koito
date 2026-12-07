@@ -56,7 +56,7 @@ Thanks to their authors. None of them changes the database.
 - [#380](https://github.com/gabehf/Koito/pull/380) by @otomir23: `started_at` in the now-playing API, for progress bars.
 - [#349](https://github.com/gabehf/Koito/pull/349) by @FibreTTP: Subsonic ping compatible with LMS.
 - [#334](https://github.com/gabehf/Koito/pull/334) and [#336](https://github.com/gabehf/Koito/pull/336) by @jgonet: faster SQLite writes and fewer duplicate image lookups.
-- [#376](https://github.com/gabehf/Koito/pull/376) by @antedebaas: import of Deezer's data export (`.xlsx`). Adapted in this fork: plays under 30 seconds are skipped, the time played is no longer taken as the track's length, a workbook with only the listening history also works, and the export's personal data sheets are not read. See the [import guide](docs/src/content/docs/guides/importing.md#deezer).
+- [#376](https://github.com/gabehf/Koito/pull/376) by @antedebaas: import of Deezer's data export (`.xlsx`). Adapted in this fork: plays under 30 seconds are skipped, track lengths are asked from Deezer by ISRC instead of taking the time played as the track's length, a workbook with only the listening history also works, and the export's personal data sheets are not read. See the [import guide](docs/src/content/docs/guides/importing.md#deezer).
 
 ### Docker image
 

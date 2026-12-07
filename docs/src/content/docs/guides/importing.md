@@ -63,10 +63,17 @@ file; place it into the `import` folder in your config directory and restart Koi
 
 Only the `10_listeningHistory` sheet is read; the other sheets of the export, with your personal details, are ignored. A workbook
 containing only the listening history also works, as long as its first sheet keeps the `Song Title`, `Artist` and `Date` columns
-(and `Album Title` and `Listening Time` if you have them).
+(and `Album Title`, `Listening Time` and `ISRC` if you have them).
 
 Deezer lists every track you started, including the ones skipped after a few seconds, so plays shorter than 30 seconds are left out,
 like Last.fm and ListenBrainz do. Deezer's dates are in UTC.
+
+The export doesn't include track lengths, which Koito needs to count your time listened. During the import, Koito asks Deezer for
+the length of each track by its ISRC (the track's code in the export). This takes about 3 minutes per 1,000 different tracks, before
+the listens start being saved. When Deezer
+can't be asked (it is disabled with `KOITO_DISABLE_DEEZER`, it can't be reached, or the export has no `ISRC` column), or doesn't
+know the track, Koito estimates the length from the `Listening Time` of your plays: the time most of them lasted, which is when the
+track ends.
 
 Koito relies on file names to find files to import. If the file isn't being imported automatically, make sure its name contains
 `deezer` and ends in `.xlsx`.

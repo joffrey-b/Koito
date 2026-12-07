@@ -270,11 +270,11 @@ func TestImportDeezer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Olivia Rodrigo", artist.Name)
 
-	// Verify at least 2 listens were imported (Vampire and Good 4 U)
-	// (Deezer test "Deezer Test" has 0 duration but should still be imported)
+	// All 3 listens are imported: Vampire and Good 4 U, and "Deezer Test", whose length is unknown
+	// (Listening Time -1), which is kept.
 	count, err := store.CountListens(context.Background(), db.Timeframe{Period: db.PeriodAllTime})
 	require.NoError(t, err)
-	assert.GreaterOrEqual(t, count, int64(2))
+	assert.EqualValues(t, 3, count)
 }
 
 func TestImportKoito(t *testing.T) {

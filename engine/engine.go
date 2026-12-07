@@ -324,8 +324,8 @@ func RunImporter(l *zerolog.Logger, store db.DB, mbzc mbz.MusicBrainzCaller) {
 			if err != nil {
 				l.Err(err).Msgf("Importer: Failed to import file: %s", file.Name())
 			}
-		} else if strings.Contains(file.Name(), "deezer") {
-			l.Info().Msgf("Importer: Import file %s detecting as being Deezer export", file.Name())
+		} else if name := strings.ToLower(file.Name()); strings.Contains(name, "deezer") && strings.HasSuffix(name, ".xlsx") {
+			l.Info().Msgf("Importer: Import file %s detected as being a Deezer export", file.Name())
 			err := importer.ImportDeezerFile(logger.NewContext(l), store, mbzc, file.Name())
 			if err != nil {
 				l.Err(err).Msgf("Importer: Failed to import file: %s", file.Name())

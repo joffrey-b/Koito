@@ -35,6 +35,8 @@ export interface Slide {
 export interface SlideContext {
   stats: RewindStats;
   timeUnit: TimeUnit;
+  // Show time listened next to the top artist, as the card does with "Show time listened?".
+  includeTime: boolean;
   dateFormat: string;
   clockFormat: string;
   weekStart: string;
@@ -132,10 +134,12 @@ export function buildSlides(c: SlideContext): Slide[] {
   const period = stats.title.replace(/^Your\s+/, "").replace(/\s+Rewind$/, "").trim();
   const timeLabel = (v: number) => formatTimeListened(Math.round(v), c.timeUnit);
 
+  // Without track durations the time listened is 0, so the opening counts plays instead.
+  const hasTime = stats.minutes_listened > 0;
   slides.push({
     key: "intro",
     durationMs: 5000,
-    content: (
+    content: hasTime ? (
       <>
         <Label>Your {period} Rewind</Label>
         <Sub>You listened for</Sub>
@@ -150,6 +154,20 @@ export function buildSlides(c: SlideContext): Slide[] {
         </Big>
         <Sub>
           {plays(stats.plays)} · {count(stats.unique_artists)} artist
+          {stats.unique_artists === 1 ? "" : "s"} · {count(stats.unique_tracks)}{" "}
+          track{stats.unique_tracks === 1 ? "" : "s"}
+        </Sub>
+      </>
+    ) : (
+      <>
+        <Label>Your {period} Rewind</Label>
+        <Sub>You pressed play</Sub>
+        <p className="header-font font-semibold text-7xl leading-none text-(--color-primary)">
+          <CountUp value={stats.plays} format={count} />
+        </p>
+        <Big>{stats.plays === 1 ? "time" : "times"}</Big>
+        <Sub>
+          {count(stats.unique_artists)} artist
           {stats.unique_artists === 1 ? "" : "s"} · {count(stats.unique_tracks)}{" "}
           track{stats.unique_tracks === 1 ? "" : "s"}
         </Sub>
@@ -169,7 +187,11 @@ export function buildSlides(c: SlideContext): Slide[] {
           label="Your top artist"
           image={artist.image.large}
           title={artist.name}
-          detail={`${plays(artist.listen_count)} · ${timeText(Math.floor(artist.time_listened / 60), c.timeUnit)}`}
+          detail={
+            c.includeTime && artist.time_listened > 0
+              ? `${plays(artist.listen_count)} · ${timeText(Math.floor(artist.time_listened / 60), c.timeUnit)}`
+              : plays(artist.listen_count)
+          }
           then={
             artists.length > 1
               ? `Then ${listNames(artists.slice(1).map((a) => a.item.name))}`
@@ -393,10 +415,12 @@ export function buildSlides(c: SlideContext): Slide[] {
         <Label>That was your {period}</Label>
         <div className="grid grid-cols-2 gap-x-10 gap-y-4 my-4">
           {[
-            [
-              formatTimeListened(stats.minutes_listened, c.timeUnit),
-              timeUnitLabel(c.timeUnit, formatTimeListened(stats.minutes_listened, c.timeUnit)),
-            ],
+            hasTime
+              ? [
+                  formatTimeListened(stats.minutes_listened, c.timeUnit),
+                  timeUnitLabel(c.timeUnit, formatTimeListened(stats.minutes_listened, c.timeUnit)),
+                ]
+              : [count(stats.unique_tracks), stats.unique_tracks === 1 ? "track" : "tracks"],
             [count(stats.plays), stats.plays === 1 ? "play" : "plays"],
             [count(stats.unique_artists), stats.unique_artists === 1 ? "artist" : "artists"],
             [count(stats.unique_albums), stats.unique_albums === 1 ? "album" : "albums"],

@@ -1,16 +1,22 @@
 import { useEffect, useState } from "react";
 
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 // Counts from 0 up to target over durationMs, easing out, for figures revealed in the Rewind story.
 // Shows target straight away when the user prefers reduced motion. Restarts when target changes.
 export function useCountUp(target: number, durationMs = 1200): number {
-  const [value, setValue] = useState(0);
+  // Starts at the target when there is nothing to animate, so it never flashes 0 first.
+  const [value, setValue] = useState(() =>
+    prefersReducedMotion() || target <= 0 ? target : 0,
+  );
 
   useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-      target <= 0
-    ) {
+    if (prefersReducedMotion() || target <= 0) {
       setValue(target);
       return;
     }

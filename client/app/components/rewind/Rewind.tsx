@@ -5,7 +5,7 @@ import RewindHighlights from "./RewindHighlights";
 import RewindMonths from "./RewindMonths";
 import ShareRewindModal from "./ShareRewindModal";
 import RewindStory from "./story/RewindStory";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Play, Share2 } from "lucide-react";
 import {
   formatTimeListened,
@@ -33,6 +33,9 @@ export default function Rewind(props: Props) {
     setStoryOpen(false);
     setShareOpen(true);
   }, []);
+  // The page reuses this card when the period changes (e.g. with the browser's Back button): a
+  // story of the previous period must not stay open over it.
+  useEffect(() => setStoryOpen(false), [props.stats]);
 
   const artistimg = props.stats.top_artists[0]?.item.image;
   const albumimg = props.stats.top_albums[0]?.item.image;
@@ -100,6 +103,7 @@ export default function Rewind(props: Props) {
           onShare={shareFromStory}
           stats={props.stats}
           timeUnit={timeUnit}
+          includeTime={props.includeTime}
           previousLabel={props.previousLabel}
         />
         <ShareRewindModal

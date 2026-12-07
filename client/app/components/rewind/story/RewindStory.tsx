@@ -15,6 +15,8 @@ interface Props {
   onShare: () => void;
   stats: RewindStats;
   timeUnit: TimeUnit;
+  // Whether the card shows time listened for its top items ("Show time listened?").
+  includeTime?: boolean;
   previousLabel?: string;
 }
 
@@ -33,6 +35,7 @@ function StoryPlayer({
   onShare,
   stats,
   timeUnit,
+  includeTime,
   previousLabel,
 }: Props) {
   const { dateFormat, clockFormat, weekStart } = useAppContext();
@@ -40,6 +43,8 @@ function StoryPlayer({
   // Paused with the button or Space, and held down on the slide: either one pauses the story.
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
+  // Bumped to replay the current slide from its start, e.g. going back on the first slide.
+  const [restart, setRestart] = useState(0);
   const [tints, setTints] = useState<Record<string, string>>({});
   const frameRef = useRef<HTMLDivElement>(null);
   const press = useRef<{ time: number } | null>(null);
@@ -49,6 +54,7 @@ function StoryPlayer({
       buildSlides({
         stats,
         timeUnit,
+        includeTime: includeTime ?? false,
         dateFormat,
         clockFormat,
         weekStart,
@@ -57,13 +63,16 @@ function StoryPlayer({
         onReplay: () => setIndex(0),
         onClose,
       }),
-    [stats, timeUnit, dateFormat, clockFormat, weekStart, previousLabel, onShare, onClose],
+    [stats, timeUnit, includeTime, dateFormat, clockFormat, weekStart, previousLabel, onShare, onClose],
   );
   const slide = slides[Math.min(index, slides.length - 1)];
   const last = slides.length - 1;
 
-  const next = () => setIndex((i) => Math.min(i + 1, last));
-  const prev = () => setIndex((i) => Math.max(i - 1, 0));
+  const next = () => setIndex(Math.min(index + 1, last));
+  const prev = () => {
+    if (index === 0) setRestart((r) => r + 1);
+    else setIndex(index - 1);
+  };
 
   // Background tints from the slides' images, worked out again only when the images change.
   const images = slides
@@ -87,29 +96,80 @@ function StoryPlayer({
     // slides is read for its images only, which `images` stands for.
   }, [images]);
 
-  // The page behind doesn't scroll, and keys go to the story.
+  // While the story is open the page behind doesn't scroll, and focus moves into the story; it
+  // goes back where it was (the Play button) when the story closes.
   useEffect(() => {
     const overflow = document.body.style.overflow;
+    const returnTo = document.activeElement as HTMLElement | null;
     document.body.style.overflow = "hidden";
     frameRef.current?.focus();
     return () => {
       document.body.style.overflow = overflow;
+      returnTo?.focus?.();
     };
   }, []);
 
+  // Keeps Tab within the story, which covers the page.
+  const trapTab = (e: KeyboardEvent) => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const focusable = Array.from(
+      frame.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((el) => !el.hasAttribute("disabled"));
+    const active = document.activeElement;
+    if (focusable.length === 0) {
+      e.preventDefault();
+      frame.focus();
+    } else if (e.shiftKey && (active === focusable[0] || !frame.contains(active))) {
+      e.preventDefault();
+      focusable[focusable.length - 1].focus();
+    } else if (
+      !e.shiftKey &&
+      (active === focusable[focusable.length - 1] || !frame.contains(active))
+    ) {
+      e.preventDefault();
+      focusable[0].focus();
+    }
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      else if (e.key === "ArrowRight") next();
-      else if (e.key === "ArrowLeft") prev();
-      else if (e.key === " ") {
-        e.preventDefault();
-        setPaused((p) => !p);
+      // The story covers the page, so the page's own shortcuts (e.g. "/" for search) must not
+      // open dialogs hidden behind it: listening first on window, the story keeps every key.
+      e.stopPropagation();
+      // Leave the browser's shortcuts alone, e.g. Alt+Left to go back.
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const onControl =
+        e.target instanceof Element &&
+        e.target.closest("button, a, input, select, textarea") !== null;
+      switch (e.key) {
+        case "Escape":
+          e.preventDefault();
+          onClose();
+          break;
+        case "ArrowRight":
+          if (!e.repeat) next();
+          break;
+        case "ArrowLeft":
+          if (!e.repeat) prev();
+          break;
+        case " ":
+          // Space presses a focused button; elsewhere it pauses.
+          if (!onControl) {
+            e.preventDefault();
+            setPaused((p) => !p);
+          }
+          break;
+        case "Tab":
+          trapTab(e);
+          break;
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, last]);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose, index, last]);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -166,7 +226,7 @@ function StoryPlayer({
                 <div className="h-full w-full bg-(--color-fg)" />
               ) : i === index ? (
                 <div
-                  key={`${index}-${s.key}`}
+                  key={`${index}-${s.key}-${restart}`}
                   className="h-full bg-(--color-fg) rewind-story-progress"
                   style={{
                     animationDuration: `${s.durationMs}ms`,
@@ -210,7 +270,7 @@ function StoryPlayer({
           onContextMenu={(e) => e.preventDefault()}
         >
           <div
-            key={slide.key}
+            key={`${slide.key}-${restart}`}
             className="rewind-story-enter flex flex-col items-center text-center gap-2 w-full"
           >
             {slide.content}

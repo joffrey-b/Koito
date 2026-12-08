@@ -1,8 +1,6 @@
 package engine_test
 
 // Integration tests for listing one day's listens (date=YYYY-MM-DD), used by the activity grid.
-// Fork tests live in their own files so that upstream changes to long_test.go merge without
-// conflicts.
 
 import (
 	"encoding/json"

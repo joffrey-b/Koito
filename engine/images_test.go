@@ -1,7 +1,6 @@
 package engine_test
 
-// Integration tests for the fork's cover-art features. Fork tests live in their own files so that
-// upstream changes to long_test.go merge without conflicts.
+// Integration tests for the cover-art features.
 
 import (
 	"encoding/json"

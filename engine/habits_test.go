@@ -1,7 +1,6 @@
 package engine_test
 
-// Integration tests for the listening habits endpoint. Fork tests live in their own files so that
-// upstream changes to long_test.go merge without conflicts.
+// Integration tests for the listening habits endpoint.
 
 import (
 	"encoding/json"

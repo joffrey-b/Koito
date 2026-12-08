@@ -31,6 +31,14 @@ func (s *Sqlite) GetArtist(ctx context.Context, opts db.GetArtistOpts) (*models.
 		err := s.db.QueryRowContext(ctx,
 			`SELECT artist_id FROM artist_aliases WHERE alias = ? LIMIT 1`, opts.Name).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
+			// Then without case ("Rise to Fall" is "Rise To Fall"). Two artists whose
+			// names differ only by case are told apart once both exist, by the exact match
+			// above; this slower search, which can't use the index, runs only when it fails.
+			err = s.db.QueryRowContext(ctx, `
+				SELECT artist_id FROM artist_aliases WHERE alias = ? COLLATE NOCASE
+				ORDER BY is_primary DESC LIMIT 1`, opts.Name).Scan(&id)
+		}
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("GetArtist: by name: %w", db.ErrNotFound)
 		}
 		if err != nil {
@@ -596,6 +604,10 @@ func (s *Sqlite) MergeArtists(ctx context.Context, fromId, toId int32, replaceIm
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE artist_releases SET artist_id = ? WHERE artist_id = ?`, toId, fromId); err != nil {
 		return fmt.Errorf("MergeArtists: update releases: %w", err)
+	}
+	// The merged artist's names become other names of the artist it is merged into.
+	if err := keepMergedNames(ctx, tx, "artist_aliases", "artist_id", fromId, toId); err != nil {
+		return fmt.Errorf("MergeArtists: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM artists WHERE id = ?`, fromId); err != nil {
 		return fmt.Errorf("MergeArtists: delete from: %w", err)

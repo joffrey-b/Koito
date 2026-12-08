@@ -104,9 +104,11 @@ func SubmitListen(ctx context.Context, store submitListenStore, opts SubmitListe
 	}
 
 	artistIDs := make([]int32, len(artists))
+	artistNames := make([]string, len(artists))
 
 	for i, artist := range artists {
 		artistIDs[i] = artist.ID
+		artistNames[i] = artist.Name
 		l.Debug().Any("artist", artist).Msg("Matched listen to artist")
 	}
 	rg, err := AssociateAlbum(ctx, store, AssociateAlbumOpts{
@@ -131,12 +133,13 @@ func SubmitListen(ctx context.Context, store submitListenStore, opts SubmitListe
 	})
 
 	track, err := AssociateTrack(ctx, store, AssociateTrackOpts{
-		ArtistIDs:  artistIDs,
-		AlbumID:    rg.ID,
-		TrackMbzID: opts.RecordingMbzID,
-		TrackName:  opts.TrackTitle,
-		Duration:   opts.Duration,
-		Mbzc:       opts.MbzCaller,
+		ArtistIDs:   artistIDs,
+		ArtistNames: artistNames,
+		AlbumID:     rg.ID,
+		TrackMbzID:  opts.RecordingMbzID,
+		TrackName:   opts.TrackTitle,
+		Duration:    opts.Duration,
+		Mbzc:        opts.MbzCaller,
 	})
 	if err != nil {
 		l.Error().Err(err).Msg("Failed to associate track to listen")

@@ -64,6 +64,8 @@ type TrackStore interface {
 	DeleteTrack(ctx context.Context, id int32) error
 	DeleteTrackAlias(ctx context.Context, id int32, alias string) error
 	MergeTracks(ctx context.Context, fromId, toId int32) error
+	TracksByReleaseAndArtist(ctx context.Context, releaseID, artistID int32) ([]*models.Track, error)
+	AddArtistsToTrack(ctx context.Context, opts AddArtistsToTrackOpts) error
 	SearchTracks(ctx context.Context, q string) ([]*models.Track, error)
 	CountTracks(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewTracks(ctx context.Context, timeframe Timeframe) (int64, error)

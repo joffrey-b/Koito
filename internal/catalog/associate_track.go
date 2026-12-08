@@ -13,12 +13,13 @@ import (
 )
 
 type AssociateTrackOpts struct {
-	ArtistIDs  []int32
-	AlbumID    int32
-	TrackMbzID uuid.UUID
-	TrackName  string
-	Duration   int32
-	Mbzc       mbz.MusicBrainzCaller
+	ArtistIDs   []int32
+	ArtistNames []string // the names of ArtistIDs, in the same order
+	AlbumID     int32
+	TrackMbzID  uuid.UUID
+	TrackName   string
+	Duration    int32
+	Mbzc        mbz.MusicBrainzCaller
 }
 
 func AssociateTrack(ctx context.Context, d db.TrackStore, opts AssociateTrackOpts) (*models.Track, error) {
@@ -107,6 +108,12 @@ func matchTrackByTrackInfo(ctx context.Context, d db.TrackStore, opts AssociateT
 					}
 				}
 			}
+		}
+		// The same song with or without a featured artist in its title or credits.
+		if track, err := matchTrackIgnoringFeaturing(ctx, d, opts); err != nil {
+			return nil, fmt.Errorf("matchTrackByTrackInfo: %w", err)
+		} else if track != nil {
+			return track, nil
 		}
 		l.Debug().Msgf("Track '%s' could not be found by title and artist match", opts.TrackName)
 		t, err := d.SaveTrack(ctx, db.SaveTrackOpts{

@@ -122,7 +122,7 @@ func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts Asso
 			return nil, fmt.Errorf("matchArtistsByMBIDMappings: %w", err)
 		}
 
-		artist, err = resolveAliasOrCreateArtist(ctx, a.Mbid, opts.ArtistNames, d, opts)
+		artist, err = resolveAliasOrCreateArtist(ctx, a.Mbid, opts.ArtistNames, a.Artist, d, opts)
 		if err != nil {
 			l.Warn().AnErr("error", err).Msg("matchArtistsByMBIDMappings: MusicBrainz unreachable, creating new artist with provided MusicBrainz ID mapping")
 
@@ -190,7 +190,12 @@ func matchArtistsByMBID(ctx context.Context, d db.ArtistStore, opts AssociateArt
 			opts.ArtistNames = slices.Concat(opts.ArtistNames, ParseArtists(opts.ArtistName, opts.TrackTitle, cfg.ArtistSeparators()))
 		}
 
-		a, err = resolveAliasOrCreateArtist(ctx, id, opts.ArtistNames, d, opts)
+		// With a single artist and a single MusicBrainz ID, the name is that artist's.
+		nameForID := ""
+		if len(opts.ArtistNames) == 1 && len(opts.ArtistMbzIDs) == 1 {
+			nameForID = opts.ArtistNames[0]
+		}
+		a, err = resolveAliasOrCreateArtist(ctx, id, opts.ArtistNames, nameForID, d, opts)
 		if err != nil {
 			l.Warn().Msg("MusicBrainz unreachable, falling back to artist name matching")
 			return matchArtistsByNames(ctx, opts.ArtistNames, result, d, opts)
@@ -202,7 +207,8 @@ func matchArtistsByMBID(ctx context.Context, d db.ArtistStore, opts AssociateArt
 	return result, nil
 }
 
-func resolveAliasOrCreateArtist(ctx context.Context, mbzID uuid.UUID, names []string, d db.ArtistStore, opts AssociateArtistsOpts) (*models.Artist, error) {
+// nameForID, when not empty, is the name the listen gives the artist with this MusicBrainz ID.
+func resolveAliasOrCreateArtist(ctx context.Context, mbzID uuid.UUID, names []string, nameForID string, d db.ArtistStore, opts AssociateArtistsOpts) (*models.Artist, error) {
 	l := logger.FromContext(ctx)
 
 	aliases, err := opts.Mbzc.GetArtistPrimaryAliases(ctx, mbzID)
@@ -211,7 +217,14 @@ func resolveAliasOrCreateArtist(ctx context.Context, mbzID uuid.UUID, names []st
 	}
 	l.Debug().Msgf("Got aliases %v from MusicBrainz", aliases)
 
-	for _, alias := range aliases {
+	// The name the listen gives is looked for too, after MusicBrainz's names: it is the
+	// one the existing artist most likely has ("Of Mice And Men" for MusicBrainz's "Of Mice &
+	// Men").
+	lookFor := aliases
+	if nameForID != "" {
+		lookFor = append(slices.Clone(aliases), nameForID)
+	}
+	for _, alias := range lookFor {
 		a, err := d.GetArtist(ctx, db.GetArtistOpts{
 			Name: alias,
 		})
@@ -228,12 +241,17 @@ func resolveAliasOrCreateArtist(ctx context.Context, mbzID uuid.UUID, names []st
 		}
 	}
 
+	// A new artist is named as the listen spells it, the library's tags being the
+	// reference, rather than as MusicBrainz does ("Rise To Fall", not "Rise to Fall").
 	canonical := aliases[0]
+	if nameForID != "" {
+		canonical = nameForID
+	}
 	for _, alias := range aliases {
 		for _, name := range names {
 			if strings.EqualFold(alias, name) {
-				l.Debug().Msgf("Canonical name for artist is '%s'", alias)
-				canonical = alias
+				l.Debug().Msgf("Canonical name for artist is '%s'", name)
+				canonical = name
 				break
 			}
 		}

@@ -29,11 +29,16 @@ func (s *Sqlite) GetAlbum(ctx context.Context, opts db.GetAlbumOpts) (*models.Al
 		opts.ID = id
 	} else if opts.ArtistID != 0 && opts.Title != "" {
 		var id int32
+		// Any name of the album counts, without case, an exact match first. Names
+		// MusicBrainz gave are left out: they are the titles of every edition of the album
+		// (deluxe, remaster...), which stay separate albums.
 		err := s.db.QueryRowContext(ctx, `
-			SELECT r.id FROM releases_with_title r
-			JOIN artist_releases ar ON r.id = ar.release_id
-			WHERE r.title = ? AND ar.artist_id = ? LIMIT 1`,
-			opts.Title, opts.ArtistID).Scan(&id)
+			SELECT ra.release_id FROM release_aliases ra
+			JOIN artist_releases ar ON ra.release_id = ar.release_id
+			WHERE ra.alias = ? COLLATE NOCASE AND ar.artist_id = ?
+			  AND (ra.is_primary = 1 OR ra.source <> 'MusicBrainz')
+			ORDER BY ra.alias = ? DESC, ra.is_primary DESC LIMIT 1`,
+			opts.Title, opts.ArtistID, opts.Title).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("GetAlbum: by artist+title: %w", db.ErrNotFound)
 		}
@@ -126,10 +131,14 @@ func (s *Sqlite) releaseByArtistAndTitles(ctx context.Context, artistID int32, t
 	if requireNoMbzID {
 		noMbz = " AND r.musicbrainz_id IS NULL"
 	}
+	// As in GetAlbum, any name of the album but MusicBrainz's, without case.
 	query := fmt.Sprintf(`
-		SELECT r.id FROM releases_with_title r
+		SELECT r.id FROM releases r
+		JOIN release_aliases ra ON ra.release_id = r.id
 		JOIN artist_releases ar ON r.id = ar.release_id
-		WHERE r.title IN (%s) AND ar.artist_id = ?%s LIMIT 1`, placeholders, noMbz)
+		WHERE ra.alias COLLATE NOCASE IN (%s) AND ar.artist_id = ?%s
+		  AND (ra.is_primary = 1 OR ra.source <> 'MusicBrainz')
+		ORDER BY ra.is_primary DESC LIMIT 1`, placeholders, noMbz)
 
 	args := make([]any, len(titles)+1)
 	for i, t := range titles {
@@ -553,17 +562,18 @@ func (s *Sqlite) AlbumsWithoutImages(ctx context.Context, from int32) ([]*models
 }
 
 func (s *Sqlite) MergeAlbums(ctx context.Context, fromId, toId int32, replaceImage bool) error {
+	// fetch artists from fromId before moving tracks (for re-association), and before
+	// the transaction, which would otherwise wait for itself on a single connection (tests).
+	fromArtists, err := s.artistsForRelease(ctx, fromId)
+	if err != nil {
+		return fmt.Errorf("MergeAlbums: fetch from artists: %w", err)
+	}
+
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("MergeAlbums: BeginTx: %w", err)
 	}
 	defer tx.Rollback()
-
-	// fetch artists from fromId before moving tracks (for re-association)
-	fromArtists, err := s.artistsForRelease(ctx, fromId)
-	if err != nil {
-		return fmt.Errorf("MergeAlbums: fetch from artists: %w", err)
-	}
 
 	if replaceImage {
 		var image, imageSrc sql.NullString
@@ -581,6 +591,11 @@ func (s *Sqlite) MergeAlbums(ctx context.Context, fromId, toId int32, replaceIma
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE tracks SET release_id = ? WHERE release_id = ?`, toId, fromId); err != nil {
 		return fmt.Errorf("MergeAlbums: move tracks: %w", err)
+	}
+
+	// The merged album's names become other names of the album it is merged into.
+	if err := keepMergedNames(ctx, tx, "release_aliases", "release_id", fromId, toId); err != nil {
+		return fmt.Errorf("MergeAlbums: %w", err)
 	}
 
 	for _, artist := range fromArtists {

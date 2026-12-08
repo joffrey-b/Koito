@@ -103,20 +103,26 @@ func (s *Sqlite) trackByTrackInfo(ctx context.Context, title string, releaseID i
 	}
 	placeholders := strings.Repeat("?,", len(artistIDs))
 	placeholders = placeholders[:len(placeholders)-1]
+	// Any name of the track counts (a merged track keeps the names of the tracks merged
+	// into it), without case, an exact match first.
 	query := fmt.Sprintf(`
-		SELECT t.id FROM tracks_with_title t
+		SELECT t.id FROM tracks t
+		JOIN track_aliases ta ON ta.track_id = t.id
 		JOIN artist_tracks at2 ON at2.track_id = t.id
-		WHERE t.title = ? AND t.release_id = ? AND at2.artist_id IN (%s)
+		WHERE ta.alias = ? COLLATE NOCASE AND t.release_id = ? AND at2.artist_id IN (%s)
 		GROUP BY t.id
-		HAVING COUNT(DISTINCT at2.artist_id) = ?`, placeholders)
+		HAVING COUNT(DISTINCT at2.artist_id) = ?
+		ORDER BY MAX(ta.alias = ?) DESC, MAX(ta.is_primary) DESC
+		LIMIT 1`, placeholders)
 
-	args := make([]any, 2+len(artistIDs)+1)
+	args := make([]any, 2+len(artistIDs)+2)
 	args[0] = title
 	args[1] = releaseID
 	for i, id := range artistIDs {
 		args[2+i] = id
 	}
 	args[2+len(artistIDs)] = len(artistIDs)
+	args[3+len(artistIDs)] = title
 
 	var id int32
 	return id, s.db.QueryRowContext(ctx, query, args...).Scan(&id)
@@ -570,6 +576,12 @@ func (s *Sqlite) MergeTracks(ctx context.Context, fromId, toId int32) error {
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE OR IGNORE listens SET track_id = ? WHERE track_id = ?`, toId, fromId); err != nil {
 		return fmt.Errorf("MergeTracks: redirect listens: %w", err)
+	}
+
+	// The merged track's names become other names of the track it is merged into, so
+	// that listens under them keep going to it.
+	if err := keepMergedNames(ctx, tx, "track_aliases", "track_id", fromId, toId); err != nil {
+		return fmt.Errorf("MergeTracks: %w", err)
 	}
 
 	if fromRelease != toRelease {

@@ -1,7 +1,6 @@
 package engine_test
 
-// Tests of the Deezer import with spreadsheets written by the tests themselves. Fork tests live in
-// their own files so that upstream changes to the other test files merge without conflicts.
+// Tests of the Deezer import with spreadsheets written by the tests themselves.
 
 import (
 	"context"
@@ -65,17 +64,17 @@ func TestDeezerImportExport(t *testing.T) {
 		"1_creationData": {{"User id", "Email address"}, {"1", "someone@example.com"}},
 		"10_listeningHistory": {
 			deezerExportHeader,
-			{"Long Play", "Deezer Fork Artist", "ISRC1", "Fork Album", "1.2.3.4", "200", "android", "None", "2024-01-15 12:00:00"},
-			{"Long Play", "Deezer Fork Artist", "ISRC1", "Fork Album", "1.2.3.4", "201", "android", "None", "2024-01-16 12:00:00"},
-			{"Long Play", "Deezer Fork Artist", "ISRC1", "Fork Album", "1.2.3.4", "120", "android", "None", "2024-01-17 12:00:00"},
-			{"Long Play", "Deezer Fork Artist", "ISRC1", "Fork Album", "1.2.3.4", "600", "android", "None", "2024-01-18 12:00:00"},
-			{"Long Play", "Deezer Fork Artist", "ISRC1", "Fork Album", "1.2.3.4", "10", "android", "None", "2024-01-19 12:00:00"},
-			{"Decimal", "Deezer Fork Artist", "ISRC6", "Fork Album", "1.2.3.4", "45.0", "android", "None", "2024-01-15 13:00:00"},
-			{"Decimal Skip", "Deezer Fork Artist", "ISRC7", "Fork Album", "1.2.3.4", "5.0", "android", "None", "2024-01-15 13:05:00"},
-			{"Skipped", "Deezer Fork Artist", "ISRC2", "Fork Album", "1.2.3.4", "5", "android", "None", "2024-01-15 12:05:00"},
-			{"Unknown Length", "Deezer Fork Artist", "ISRC3", "Fork Album", "1.2.3.4", "-1", "web", "None", "2024-01-15 12:10:00"},
-			{"No Artist", "", "ISRC4", "Fork Album", "1.2.3.4", "200", "web", "None", "2024-01-15 12:15:00"},
-			{"Bad Date", "Deezer Fork Artist", "ISRC5", "Fork Album", "1.2.3.4", "200", "web", "None", "yesterday"},
+			{"Long Play", "Deezer Test Artist", "ISRC1", "Deezer Test Album", "1.2.3.4", "200", "android", "None", "2024-01-15 12:00:00"},
+			{"Long Play", "Deezer Test Artist", "ISRC1", "Deezer Test Album", "1.2.3.4", "201", "android", "None", "2024-01-16 12:00:00"},
+			{"Long Play", "Deezer Test Artist", "ISRC1", "Deezer Test Album", "1.2.3.4", "120", "android", "None", "2024-01-17 12:00:00"},
+			{"Long Play", "Deezer Test Artist", "ISRC1", "Deezer Test Album", "1.2.3.4", "600", "android", "None", "2024-01-18 12:00:00"},
+			{"Long Play", "Deezer Test Artist", "ISRC1", "Deezer Test Album", "1.2.3.4", "10", "android", "None", "2024-01-19 12:00:00"},
+			{"Decimal", "Deezer Test Artist", "ISRC6", "Deezer Test Album", "1.2.3.4", "45.0", "android", "None", "2024-01-15 13:00:00"},
+			{"Decimal Skip", "Deezer Test Artist", "ISRC7", "Deezer Test Album", "1.2.3.4", "5.0", "android", "None", "2024-01-15 13:05:00"},
+			{"Skipped", "Deezer Test Artist", "ISRC2", "Deezer Test Album", "1.2.3.4", "5", "android", "None", "2024-01-15 12:05:00"},
+			{"Unknown Length", "Deezer Test Artist", "ISRC3", "Deezer Test Album", "1.2.3.4", "-1", "web", "None", "2024-01-15 12:10:00"},
+			{"No Artist", "", "ISRC4", "Deezer Test Album", "1.2.3.4", "200", "web", "None", "2024-01-15 12:15:00"},
+			{"Bad Date", "Deezer Test Artist", "ISRC5", "Deezer Test Album", "1.2.3.4", "200", "web", "None", "yesterday"},
 		},
 	})
 	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{})
@@ -92,9 +91,9 @@ func TestDeezerImportExport(t *testing.T) {
 	// play has a length. (Tracks are looked up by artist, album and title: the in-memory test
 	// database has a single connection, on which the top tracks query, which runs a query per track,
 	// would wait forever.)
-	artist, err := store.GetArtist(ctx, db.GetArtistOpts{Name: "Deezer Fork Artist"})
+	artist, err := store.GetArtist(ctx, db.GetArtistOpts{Name: "Deezer Test Artist"})
 	require.NoError(t, err)
-	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ArtistID: artist.ID, Title: "Fork Album"})
+	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ArtistID: artist.ID, Title: "Deezer Test Album"})
 	require.NoError(t, err)
 	length := func(title string) int32 {
 		track, err := store.GetTrack(ctx, db.GetTrackOpts{Title: title, ArtistIDs: []int32{artist.ID}, ReleaseID: album.ID})
@@ -122,8 +121,8 @@ func TestDeezerImportListeningHistoryOnly(t *testing.T) {
 	writeXLSX(t, "deezer_listen_history.xlsx", []string{"Sheet1"}, map[string][][]any{
 		"Sheet1": {
 			{"Date", "Artist", "Song Title", "Album Title"},
-			{"2024-02-01 08:00:00", "Deezer Fork Artist B", "First", "Album B"},
-			{"2024-02-01 08:03:00", "Deezer Fork Artist B", "Second", ""},
+			{"2024-02-01 08:00:00", "Deezer Test Artist B", "First", "Album B"},
+			{"2024-02-01 08:03:00", "Deezer Test Artist B", "Second", ""},
 		},
 	})
 	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{})
@@ -137,7 +136,7 @@ func TestDeezerImportDateCells(t *testing.T) {
 	writeXLSX(t, "deezer_dates.xlsx", []string{"Sheet1"}, map[string][][]any{
 		"Sheet1": {
 			{"Song Title", "Artist", "Album Title", "Date"},
-			{"Dated", "Deezer Fork Artist C", "Album C", at},
+			{"Dated", "Deezer Test Artist C", "Album C", at},
 		},
 	})
 	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{})
@@ -165,8 +164,8 @@ func TestDeezerImportUnreadableDates(t *testing.T) {
 	dest := writeXLSX(t, "deezer_bad_dates.xlsx", []string{"Sheet1"}, map[string][][]any{
 		"Sheet1": {
 			{"Song Title", "Artist", "Date"},
-			{"A", "Deezer Fork Artist D", "15/01/2024 12:00"},
-			{"B", "Deezer Fork Artist D", "someday"},
+			{"A", "Deezer Test Artist D", "15/01/2024 12:00"},
+			{"B", "Deezer Test Artist D", "someday"},
 		},
 	})
 	t.Cleanup(func() { os.Remove(dest) })
@@ -181,7 +180,7 @@ func TestDeezerImportNameMentioningKoito(t *testing.T) {
 	store := newTestDB()
 	// "koito" in the name must not send a Deezer export to the Koito importer.
 	writeXLSX(t, "koito-deezer.xlsx", []string{"Sheet1"}, map[string][][]any{
-		"Sheet1": {{"Song Title", "Artist", "Date"}, {"A", "Deezer Fork Artist E", "2024-04-01 10:00:00"}},
+		"Sheet1": {{"Song Title", "Artist", "Date"}, {"A", "Deezer Test Artist E", "2024-04-01 10:00:00"}},
 	})
 	engine.RunImporter(logger.Get(), store, &mbz.MbzErrorCaller{})
 	assert.EqualValues(t, 1, countAllListens(t, store))
@@ -196,7 +195,7 @@ func TestDeezerImportDate1904(t *testing.T) {
 	require.NoError(t, f.SetWorkbookProps(&excelize.WorkbookPropsOptions{Date1904: &on}))
 	row := []any{"Song Title", "Artist", "Date"}
 	require.NoError(t, f.SetSheetRow("Sheet1", "A1", &row))
-	row = []any{"Dated 1904", "Deezer Fork Artist F", at}
+	row = []any{"Dated 1904", "Deezer Test Artist F", at}
 	require.NoError(t, f.SetSheetRow("Sheet1", "A2", &row))
 	require.NoError(t, f.SaveAs(filepath.Join(cfg.ConfigDir(), "import", "deezer_1904.xlsx")))
 

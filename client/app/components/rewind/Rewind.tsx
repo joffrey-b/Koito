@@ -34,7 +34,7 @@ export default function Rewind(props: Props) {
   const [shareOpen, setShareOpen] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
   const [playlistOpen, setPlaylistOpen] = useState(false);
-  const { user } = useAppContext();
+  const { user, playlistsEnabled } = useAppContext();
   const closeStory = useCallback(() => setStoryOpen(false), []);
   const shareFromStory = useCallback(() => {
     setStoryOpen(false);
@@ -115,7 +115,9 @@ export default function Rewind(props: Props) {
             <Share2 size={16} />
             Share
           </button>
-          {user && props.period && (
+          {/* Logged out, the button shows only when playlists can be made: it then explains
+              that logging in is needed. Logged in, it also explains how to set them up. */}
+          {props.period && (user || playlistsEnabled) && (
             <button
               type="button"
               onClick={() => setPlaylistOpen(true)}

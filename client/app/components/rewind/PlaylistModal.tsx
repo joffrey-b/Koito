@@ -50,7 +50,7 @@ export default function PlaylistModal({
   month,
   period,
 }: Props) {
-  const { playlistsEnabled } = useAppContext();
+  const { user, playlistsEnabled } = useAppContext();
   const [songs, setSongs] = useState("50");
   const [name, setName] = useState("");
   const [plan, setPlan] = useState<PlaylistPlan | null>(null);
@@ -107,7 +107,22 @@ export default function PlaylistModal({
   return (
     <Modal isOpen={open} onClose={() => setOpen(false)} maxW={640}>
       <SubHeader>Make a playlist</SubHeader>
-      {!playlistsEnabled ? (
+      {!user ? (
+        <div className="flex flex-col gap-3">
+          <p>
+            Koito can make a playlist of your top songs of {period} on your
+            Subsonic server, such as Navidrome.
+          </p>
+          <p className="text-sm text-(--color-fg-secondary)">
+            As it writes to that server, you need to be logged in. Close this
+            window, open the Settings (in the sidebar, or press{" "}
+            <kbd className="px-1 text-sm rounded bg-(--color-bg-tertiary) text-(--color-fg) border border-[var(--color-fg)]">
+              \
+            </kbd>
+            ), log in from the Account tab, then come back here.
+          </p>
+        </div>
+      ) : !playlistsEnabled ? (
         <div className="flex flex-col gap-3">
           <p>
             Koito makes playlists on your Subsonic server, such as Navidrome,

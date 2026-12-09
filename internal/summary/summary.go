@@ -32,6 +32,21 @@ type Summary struct {
 	BestDiscovery *models.Artist      `json:"best_discovery,omitempty"` // ListenCount and TimeListened are for the timeframe
 	Previous      *PeriodTotals       `json:"previous,omitempty"`       // the month or year before, for comparison
 	Months        []MonthListening    `json:"months,omitempty"`         // yearly summaries only
+
+	// More facts (see details.go); omitted when there is nothing to show.
+	OnRepeat        *TrackPlays   `json:"on_repeat,omitempty"`     // the most plays of a track in a row
+	TrackDay        *TrackPlays   `json:"track_day,omitempty"`     // the most plays of a track in one day
+	Streak          *Streak       `json:"streak,omitempty"`        // the longest run of days with music
+	ArtistStreak    *Streak       `json:"artist_streak,omitempty"` // the longest run of days with one artist
+	BiggestClimb    *RankChange   `json:"biggest_climb,omitempty"` // since the month or year before
+	BiggestDrop     *RankChange   `json:"biggest_drop,omitempty"`  // since the month or year before
+	Loyal           []LoyalArtist `json:"loyal,omitempty"`         // yearly summaries only
+	Comeback        *Comeback     `json:"comeback,omitempty"`
+	FirstListen     *ListenMoment `json:"first_listen,omitempty"`
+	LastListen      *ListenMoment `json:"last_listen,omitempty"`
+	Milestone       *Milestone    `json:"milestone,omitempty"`
+	TopArtistsPlays int           `json:"top_artists_plays"`          // listens crediting at least one of TopArtists
+	FavouriteTracks []ArtistTrack `json:"favourite_tracks,omitempty"` // each top artist's most played track
 }
 
 // PeriodTotals is how much was listened to in a period.
@@ -192,6 +207,9 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 	if err := addMonths(ctx, store, timeframe, summary); err != nil {
 		return nil, fmt.Errorf("GenerateSummary: %w", err)
 	}
+	if err := addDetails(ctx, store, timeframe, summary); err != nil {
+		return nil, fmt.Errorf("GenerateSummary: %w", err)
+	}
 
 	return summary, nil
 }
@@ -228,10 +246,11 @@ func addHighlights(ctx context.Context, store summaryStore, timeframe db.Timefra
 	}
 
 	// The discovery and the comparison need history from before the period. Without any dated
-	// listen, GetFirstListenUnix fails and neither is shown.
-	firstUnix, err := store.GetFirstListenUnix(ctx)
-	hasHistory := err == nil
-	firstListen := time.Unix(firstUnix, 0)
+	// listen, neither is shown.
+	firstListen, hasHistory, err := historyStart(ctx, store)
+	if err != nil {
+		return fmt.Errorf("addHighlights: %w", err)
+	}
 	periodStart, periodEnd := db.TimeframeToTimeRange(timeframe)
 
 	// In the period where the listening history starts, every artist is new, so the best discovery

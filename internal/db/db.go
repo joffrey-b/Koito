@@ -30,6 +30,10 @@ type ArtistStore interface {
 	ArtistsWithoutImages(ctx context.Context, from int32) ([]*models.Artist, error)
 	ArtistsMissingImages(ctx context.Context, limit int) ([]MissingImageItem, int64, error)
 	GetBestDiscovery(ctx context.Context, timeframe Timeframe) (int32, int64, error)
+	CountListensByArtist(ctx context.Context, timeframe Timeframe) (map[int32]int64, error)
+	GetArtistReturns(ctx context.Context, timeframe Timeframe) ([]ArtistReturn, error)
+	CountListensWithArtists(ctx context.Context, timeframe Timeframe, artistIDs []int32) (int64, error)
+	GetArtistBasics(ctx context.Context, id int32) (*models.Artist, error)
 }
 
 type AlbumStore interface {
@@ -70,6 +74,7 @@ type TrackStore interface {
 	CountTracks(ctx context.Context, timeframe Timeframe) (int64, error)
 	CountNewTracks(ctx context.Context, timeframe Timeframe) (int64, error)
 	AddArtistsToAlbum(ctx context.Context, opts AddArtistsToAlbumOpts) error
+	GetTrackBasics(ctx context.Context, id int32) (*models.Track, error)
 }
 
 type ListenStore interface {
@@ -88,6 +93,9 @@ type ListenStore interface {
 	GetLongestListenStreak(ctx context.Context, opts ListenActivityOpts) (int, error)
 	GetListeningHabits(ctx context.Context, timeframe Timeframe) (*ListeningHabits, error)
 	GetBiggestDay(ctx context.Context, timeframe Timeframe) (*DayListening, error)
+	GetTimedListens(ctx context.Context, timeframe Timeframe) ([]TimedListen, error)
+	GetArtistsOfListenedTracks(ctx context.Context, timeframe Timeframe) (map[int32][]int32, error)
+	CountListensBefore(ctx context.Context, before time.Time) (int64, error)
 }
 
 type UserStore interface {

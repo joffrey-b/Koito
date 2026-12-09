@@ -94,31 +94,21 @@ func matchArtistsByMBIDMappings(ctx context.Context, d db.ArtistStore, opts Asso
 		artist, err = d.GetArtist(ctx, db.GetArtistOpts{
 			Name: a.Artist,
 		})
-		if err == nil {
+		// An artist found by name but holding another MusicBrainz ID is another artist with
+		// the same name: its ID is kept, and the listen's artist is looked for or created below.
+		if err == nil && artist.MbzID != nil && *artist.MbzID != uuid.Nil {
+			l.Debug().Msgf("Artist '%s' found by name has another MusicBrainz ID: not the same artist", artist.Name)
+		} else if err == nil {
 			l.Debug().Msgf("Artist '%s' found by Name", a.Artist)
-			if artist.MbzID == nil {
-				err := d.UpdateArtist(ctx, db.UpdateArtistOpts{
-					ID:            artist.ID,
-					MusicBrainzID: a.Mbid,
-				})
-				if err != nil {
-					l.Err(err).Msg("matchArtistsByMBIDMappings: failed to update artist with MusicBrainz ID")
-					return nil, fmt.Errorf("matchArtistsByMBIDMappings: %w", err)
-				}
-				l.Debug().Msgf("Updated artist '%s' with MusicBrainz ID", artist.Name)
-			} else {
-				l.Warn().Msgf("Attempted to update artist %s with MusicBrainz ID, but an existing ID was already found", artist.Name)
+			if err := d.UpdateArtist(ctx, db.UpdateArtistOpts{ID: artist.ID, MusicBrainzID: a.Mbid}); err != nil {
+				l.Err(err).Msg("matchArtistsByMBIDMappings: failed to update artist with MusicBrainz ID")
+				return nil, fmt.Errorf("matchArtistsByMBIDMappings: %w", err)
 			}
-			err = d.UpdateArtist(ctx, db.UpdateArtistOpts{ID: artist.ID, MusicBrainzID: a.Mbid})
-			if err != nil {
-				l.Err(err).Msgf("matchArtistsByMBIDMappings: Failed to associate artist '%s' with MusicBrainz ID", artist.Name)
-			} else {
-				artist.MbzID = &a.Mbid
-			}
+			l.Debug().Msgf("Updated artist '%s' with MusicBrainz ID", artist.Name)
+			artist.MbzID = &a.Mbid
 			result = append(result, artist)
 			continue
-		}
-		if !errors.Is(err, db.ErrNotFound) {
+		} else if !errors.Is(err, db.ErrNotFound) {
 			return nil, fmt.Errorf("matchArtistsByMBIDMappings: %w", err)
 		}
 

@@ -14,6 +14,7 @@ type GetAlbumOpts struct {
 	Title         string
 	Titles        []string
 	Image         uuid.UUID
+	Exact         bool // Title compared as is, with the album's main name only (the Koito import)
 }
 
 type GetArtistOpts struct {
@@ -21,6 +22,7 @@ type GetArtistOpts struct {
 	MusicBrainzID uuid.UUID
 	Name          string
 	Image         uuid.UUID
+	Exact         bool // Name compared as is (the Koito import)
 }
 
 type GetTrackOpts struct {
@@ -29,6 +31,7 @@ type GetTrackOpts struct {
 	Title         string
 	ReleaseID     int32
 	ArtistIDs     []int32
+	Exact         bool // Title compared as is, with the track's main name only (the Koito import)
 }
 
 type SaveTrackOpts struct {

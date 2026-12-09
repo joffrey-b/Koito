@@ -57,6 +57,7 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 			artist, err := store.GetArtist(ctx, db.GetArtistOpts{
 				MusicBrainzID: mbid,
 				Name:          getPrimaryAliasFromAliasSlice(ia.Aliases),
+				Exact:         true, // an export is rebuilt as it was
 			})
 			if errors.Is(err, db.ErrNotFound) {
 				var imgid = uuid.Nil
@@ -93,6 +94,7 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 			MusicBrainzID: mbid,
 			Title:         getPrimaryAliasFromAliasSlice(data.Listens[i].Album.Aliases),
 			ArtistID:      artistIds[0],
+			Exact:         true,
 		})
 		if errors.Is(err, db.ErrNotFound) {
 			var imgid = uuid.Nil
@@ -131,6 +133,7 @@ func ImportKoitoFile(ctx context.Context, store importStore, filename string) er
 			Title:         getPrimaryAliasFromAliasSlice(data.Listens[i].Track.Aliases),
 			ReleaseID:     albumId,
 			ArtistIDs:     artistIds,
+			Exact:         true,
 		})
 		if errors.Is(err, db.ErrNotFound) {
 			// save track

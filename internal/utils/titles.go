@@ -11,7 +11,7 @@ import (
 // for credits. "with" is left out: it starts genuine subtitles too, such as "(With Strings)".
 var (
 	bracketedCredit = regexp.MustCompile(`(?i)\s*\(\s*(?:ft|feat|featuring)\b\.?((?:[^()]|\([^()]*\))*)\)|\s*\[\s*(?:ft|feat|featuring)\b\.?([^\[\]]*)\]`)
-	trailingCredit  = regexp.MustCompile(`(?i)\s+(?:ft\.|feat\.|featuring)\s+(.+)$`)
+	trailingCredit  = regexp.MustCompile(`(?i)\s+(?:ft\.|feat\.|featuring)\s+([^\(\[]+?)(\s*[\(\[].*)?$`)
 	creditSeparator = regexp.MustCompile(`(?i)\s*(?:,|&|/|\s+and\s+)\s*`)
 	spaces          = regexp.MustCompile(`\s+`)
 )
@@ -29,8 +29,9 @@ func SplitFeaturing(title string) (base string, featured []string) {
 		return ""
 	})
 	if sub := trailingCredit.FindStringSubmatch(base); sub != nil {
+		// "Song feat. X (Live)": the credit ends where a version note in brackets starts.
 		credits = append(credits, sub[1])
-		base = base[:len(base)-len(sub[0])]
+		base = base[:len(base)-len(sub[0])] + sub[2]
 	}
 	base = strings.TrimSpace(spaces.ReplaceAllString(base, " "))
 	if base == "" {

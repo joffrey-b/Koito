@@ -20,14 +20,15 @@ import (
 //
 // It looks at the album's tracks by the listen's main artist, for the one whose title is the same
 // once featuring credits are set aside, and whose featured artists (in its title or among its
-// artists) agree with the listen's: one side names all the other does, or more. "Jet Lag (Ft. Marie-Mai)" and
-// "Jet Lag" by Simple Plan and Natasha Bedingfield are different versions. Nothing is matched when
-// more than one track would do, or when the MusicBrainz recordings differ.
+// artists) agree with the listen's: one side names all the other does, or more. "Jet Lag (Ft.
+// Marie-Mai)" and "Jet Lag" by Simple Plan and Natasha Bedingfield are different versions. A track
+// naming exactly the listen's featured artists is preferred; nothing is matched when the choice is
+// still open, or when the MusicBrainz recordings differ.
 //
-// The listen's title is kept as another name of the track, and becomes its main name when it adds
-// the credit, as the newer and more complete name; the listen's other artists are added to the
-// track. Returns nil when no track matches. A failure to record those names only logs: the listen
-// is never lost over it.
+// A listen title naming a featured artist is kept as another name of the track, and becomes its
+// main name when the track's credits no one, as the newer and more complete name. The listen's
+// other artists are credited on the track when its title names them. Returns nil when no track
+// matches. A failure to record names or artists only logs: the listen is never lost over it.
 func matchTrackIgnoringFeaturing(ctx context.Context, d db.TrackStore, opts AssociateTrackOpts) (*models.Track, error) {
 	l := logger.FromContext(ctx)
 	name := strings.TrimSpace(opts.TrackName)
@@ -38,11 +39,17 @@ func matchTrackIgnoringFeaturing(ctx context.Context, d db.TrackStore, opts Asso
 	if err != nil {
 		return nil, fmt.Errorf("matchTrackIgnoringFeaturing: %w", err)
 	}
-	var match *models.Track
+	// The candidates whose featured artists agree with the listen's; one naming exactly the same
+	// ones is preferred to one naming only some, or none.
+	var fits, same []*models.Track
+	titleCredits := map[int32][]string{}
 	for _, c := range candidates {
 		cBase, cTitleFeatured := utils.SplitFeaturing(c.Title)
 		if !strings.EqualFold(cBase, base) {
 			continue
+		}
+		if opts.TrackMbzID != uuid.Nil && c.MbzID != nil && *c.MbzID != uuid.Nil && *c.MbzID != opts.TrackMbzID {
+			continue // another recording
 		}
 		var others []string
 		for _, a := range c.Artists {
@@ -50,40 +57,61 @@ func matchTrackIgnoringFeaturing(ctx context.Context, d db.TrackStore, opts Asso
 				others = append(others, a.Name)
 			}
 		}
-		if !compatibleCredits(listenFeatured, featuredSet(cTitleFeatured, others, 0)) {
+		cFeatured := featuredSet(cTitleFeatured, others, 0)
+		if !compatibleCredits(listenFeatured, cFeatured) {
 			continue // other featured artists: another version
 		}
-		if opts.TrackMbzID != uuid.Nil && c.MbzID != nil && *c.MbzID != uuid.Nil && *c.MbzID != opts.TrackMbzID {
-			continue // another recording
+		titleCredits[c.ID] = cTitleFeatured
+		fits = append(fits, c)
+		if len(cFeatured) == len(listenFeatured) && compatibleCredits(cFeatured, listenFeatured) {
+			same = append(same, c)
 		}
-		if match != nil {
-			l.Debug().Msgf("matchTrackIgnoringFeaturing: several tracks could be '%s'; none is chosen", name)
-			return nil, nil
-		}
-		match = c
+	}
+	var match *models.Track
+	switch {
+	case len(same) == 1:
+		match = same[0]
+	case len(same) == 0 && len(fits) == 1:
+		match = fits[0]
+	case len(fits) > 1:
+		l.Debug().Msgf("matchTrackIgnoringFeaturing: several tracks could be '%s'; none is chosen", name)
 	}
 	if match == nil {
 		return nil, nil
 	}
 
-	if !strings.EqualFold(match.Title, name) {
+	// A title naming a featured artist is kept as another name of the track, and becomes its
+	// main name when the track's doesn't credit anyone. A bare title isn't kept: it would send
+	// later listens to this version even once another one exists.
+	confirmed := titleCredits[match.ID]
+	if len(titleFeatured) > 0 && !strings.EqualFold(match.Title, name) {
 		if err := d.SaveTrackAliases(ctx, match.ID, []string{name}, "Listen"); err != nil {
 			l.Warn().Err(err).Msgf("matchTrackIgnoringFeaturing: could not keep '%s' as a name of '%s'", name, match.Title)
-		} else if _, matchFeatured := utils.SplitFeaturing(match.Title); len(titleFeatured) > 0 && len(matchFeatured) == 0 {
+		} else if len(confirmed) == 0 {
 			if err := d.SetPrimaryTrackAlias(ctx, match.ID, name); err != nil {
 				l.Warn().Err(err).Msgf("matchTrackIgnoringFeaturing: could not rename '%s' to '%s'", match.Title, name)
+			} else {
+				confirmed = titleFeatured
 			}
 		}
 	}
-	var missing []int32
-	for _, id := range opts.ArtistIDs {
-		if !slices.ContainsFunc(match.Artists, func(a models.SimpleArtist) bool { return a.ID == id }) {
-			missing = append(missing, id)
+	// The listen's other artists are credited on the track (and its album) when its title names
+	// them; otherwise they may belong to another version.
+	var add []int32
+	for i, id := range opts.ArtistIDs {
+		if i == 0 || i >= len(opts.ArtistNames) || slices.ContainsFunc(match.Artists, func(a models.SimpleArtist) bool { return a.ID == id }) {
+			continue
+		}
+		names := utils.SplitCreditNames(opts.ArtistNames[i])
+		if len(names) > 0 && !slices.ContainsFunc(names, func(n string) bool { return !slices.Contains(confirmed, n) }) {
+			add = append(add, id)
 		}
 	}
-	if len(missing) > 0 {
-		if err := d.AddArtistsToTrack(ctx, db.AddArtistsToTrackOpts{TrackID: match.ID, ArtistIDs: missing}); err != nil {
+	if len(add) > 0 {
+		if err := d.AddArtistsToTrack(ctx, db.AddArtistsToTrackOpts{TrackID: match.ID, ArtistIDs: add}); err != nil {
 			l.Warn().Err(err).Msgf("matchTrackIgnoringFeaturing: could not add the listen's artists to '%s'", match.Title)
+		} else if err := d.AddArtistsToAlbum(ctx, db.AddArtistsToAlbumOpts{AlbumID: opts.AlbumID, ArtistIDs: add}); err != nil {
+			l.Warn().Err(err).Msgf("matchTrackIgnoringFeaturing: could not credit the listen's artists on the album")
 		}
 	}
 	l.Info().Msgf("Track '%s' recognised as '%s' (same song, featured artist aside)", name, match.Title)

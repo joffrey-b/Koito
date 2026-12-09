@@ -277,3 +277,126 @@ func TestNameMatching_ExactArtistNameFirst(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, him.ID, got.ID)
 }
+
+// albumAndArtist returns the IDs of an album and its artist, after a listen created them.
+func albumAndArtist(t *testing.T, store *sqlite.Sqlite, artistName, albumTitle string) (int32, int32) {
+	t.Helper()
+	ctx := context.Background()
+	artist, err := store.GetArtist(ctx, db.GetArtistOpts{Name: artistName})
+	require.NoError(t, err)
+	album, err := store.GetAlbum(ctx, db.GetAlbumOpts{ArtistID: artist.ID, Title: albumTitle})
+	require.NoError(t, err)
+	return album.ID, artist.ID
+}
+
+func TestNameMatching_ExactCreditsPreferred(t *testing.T) {
+	ctx := context.Background()
+	store := newTestDB()
+	mbzc := &mbz.MbzMockCaller{}
+	album := "Get Your Heart On!"
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Simple Plan"}, ReleaseTitle: album, TrackTitle: "Jet Lag"})
+	albumID, artistID := albumAndArtist(t, store, "Simple Plan", album)
+	// A solo version and a version with Marie-Mai on the same album.
+	_, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Jet Lag (Ft. Marie-Mai)", AlbumID: albumID, ArtistIDs: []int32{artistID}})
+	require.NoError(t, err)
+
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Simple Plan", "Marie-Mai"}, ReleaseTitle: album, TrackTitle: "Jet Lag"})
+	assert.Equal(t, 2, countRows(t, store, `SELECT COUNT(*) FROM tracks`))
+	assert.Equal(t, 1, countRows(t, store, `SELECT COUNT(*) FROM listens WHERE track_id = ?`, trackIDByName(t, store, "Jet Lag (Ft. Marie-Mai)")), "the version naming Marie-Mai")
+	assert.Equal(t, 1, countRows(t, store, `SELECT COUNT(*) FROM artist_tracks WHERE track_id = ?`, trackIDByName(t, store, "Jet Lag")), "the solo version gets no new artist")
+}
+
+func TestNameMatching_ArtistNotAddedWithoutCredit(t *testing.T) {
+	store := newTestDB()
+	mbzc := &mbz.MbzMockCaller{}
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Simple Plan"}, ReleaseTitle: "Album", TrackTitle: "Jet Lag"})
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Simple Plan", "Marie-Mai"}, ReleaseTitle: "Album", TrackTitle: "Jet Lag"})
+	assert.Equal(t, 1, countRows(t, store, `SELECT COUNT(*) FROM tracks`))
+	assert.Equal(t, 1, countRows(t, store, `SELECT COUNT(*) FROM artist_tracks WHERE track_id = ?`, trackIDByName(t, store, "Jet Lag")),
+		"Marie-Mai, credited by no title, isn't added to the track")
+}
+
+func TestNameMatching_BareTitleNotKeptAsAName(t *testing.T) {
+	ctx := context.Background()
+	store := newTestDB()
+	mbzc := &mbz.MbzMockCaller{}
+	album := "Get Your Heart On!"
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Simple Plan"}, ReleaseTitle: album, TrackTitle: "Jet Lag (Ft. Natasha Bedingfield)"})
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Simple Plan"}, ReleaseTitle: album, TrackTitle: "Jet Lag"})
+	assert.Equal(t, 1, countRows(t, store, `SELECT COUNT(*) FROM tracks`), "the only version")
+	assert.Equal(t, 0, countRows(t, store, `SELECT COUNT(*) FROM track_aliases WHERE alias = 'Jet Lag'`), "the bare title isn't kept")
+
+	// Once another version exists, a bare title could be either: neither is chosen.
+	albumID, artistID := albumAndArtist(t, store, "Simple Plan", album)
+	_, err := store.SaveTrack(ctx, db.SaveTrackOpts{Title: "Jet Lag (Ft. Marie-Mai)", AlbumID: albumID, ArtistIDs: []int32{artistID}})
+	require.NoError(t, err)
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Simple Plan"}, ReleaseTitle: album, TrackTitle: "Jet Lag"})
+	assert.Equal(t, 3, countRows(t, store, `SELECT COUNT(*) FROM tracks`))
+}
+
+func TestNameMatching_ExactLookupsForTheKoitoImport(t *testing.T) {
+	ctx := context.Background()
+	store := newTestDB()
+	mbzc := &mbz.MbzMockCaller{}
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Him"}, ReleaseTitle: "Foo", TrackTitle: "Old Name"})
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Him"}, ReleaseTitle: "Foo", TrackTitle: "New Name"})
+	require.NoError(t, store.MergeTracks(ctx, trackIDByName(t, store, "Old Name"), trackIDByName(t, store, "New Name")))
+	albumID, artistID := albumAndArtist(t, store, "Him", "Foo")
+
+	_, err := store.GetArtist(ctx, db.GetArtistOpts{Name: "HIM", Exact: true})
+	assert.True(t, errors.Is(err, db.ErrNotFound), "artist: case counts")
+	_, err = store.GetAlbum(ctx, db.GetAlbumOpts{ArtistID: artistID, Title: "FOO", Exact: true})
+	assert.True(t, errors.Is(err, db.ErrNotFound), "album: case counts")
+	_, err = store.GetTrack(ctx, db.GetTrackOpts{Title: "new name", ReleaseID: albumID, ArtistIDs: []int32{artistID}, Exact: true})
+	assert.True(t, errors.Is(err, db.ErrNotFound), "track: case counts")
+	_, err = store.GetTrack(ctx, db.GetTrackOpts{Title: "Old Name", ReleaseID: albumID, ArtistIDs: []int32{artistID}, Exact: true})
+	assert.True(t, errors.Is(err, db.ErrNotFound), "track: only the main name")
+	_, err = store.GetTrack(ctx, db.GetTrackOpts{Title: "New Name", ReleaseID: albumID, ArtistIDs: []int32{artistID}, Exact: true})
+	assert.NoError(t, err)
+}
+
+func TestNameMatching_MusicBrainzIDNotOverwritten(t *testing.T) {
+	// Two bands whose names differ only by case, each with its MusicBrainz ID.
+	ctx := context.Background()
+	store := newTestDB()
+	x, y := uuid.New(), uuid.New()
+	mbzc := &mbz.MbzMockCaller{Artists: map[uuid.UUID]*mbz.MusicBrainzArtist{y: {Name: "Him"}}}
+	_, err := store.SaveArtist(ctx, db.SaveArtistOpts{Name: "HIM", MusicBrainzID: x})
+	require.NoError(t, err)
+
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Him"}, ArtistMbidMappings: []catalog.ArtistMbidMap{{Artist: "Him", Mbid: y}}, ReleaseTitle: "Album", TrackTitle: "Song"})
+	upper, err := store.GetArtist(ctx, db.GetArtistOpts{MusicBrainzID: x})
+	require.NoError(t, err)
+	assert.Equal(t, "HIM", upper.Name, "HIM keeps its MusicBrainz ID")
+	other, err := store.GetArtist(ctx, db.GetArtistOpts{MusicBrainzID: y})
+	require.NoError(t, err)
+	assert.NotEqual(t, upper.ID, other.ID, "the other band is another artist")
+}
+
+func TestNameMatching_MergesKeepMusicBrainzIDs(t *testing.T) {
+	ctx := context.Background()
+	store := newTestDB()
+	mbzc := &mbz.MbzMockCaller{}
+	r := uuid.New()
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Band"}, ReleaseTitle: "Album", TrackTitle: "Song"})
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Band"}, ReleaseTitle: "Album (Old)", TrackTitle: "Song"})
+	kept, _ := albumAndArtist(t, store, "Band", "Album")
+	merged, _ := albumAndArtist(t, store, "Band", "Album (Old)")
+	require.NoError(t, store.UpdateAlbum(ctx, db.UpdateAlbumOpts{ID: merged, MusicBrainzID: r}))
+
+	require.NoError(t, store.MergeAlbums(ctx, merged, kept, false))
+	got, err := store.GetAlbum(ctx, db.GetAlbumOpts{MusicBrainzID: r})
+	require.NoError(t, err, "the merged album's MusicBrainz ID now finds the album kept")
+	assert.Equal(t, kept, got.ID)
+}
+
+func TestNameMatching_AddedArtistCreditedOnTheAlbum(t *testing.T) {
+	store := newTestDB()
+	mbzc := &mbz.MbzMockCaller{}
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Deadlands"}, ReleaseTitle: "SEVEN.", TrackTitle: "Kundalini (Ft. The Pretty Wild)"})
+	submitTestListen(t, store, mbzc, catalog.SubmitListenOpts{ArtistNames: []string{"Deadlands", "The Pretty Wild"}, ReleaseTitle: "SEVEN.", TrackTitle: "Kundalini"})
+	albumID, _ := albumAndArtist(t, store, "Deadlands", "SEVEN.")
+	tpw, err := store.GetArtist(context.Background(), db.GetArtistOpts{Name: "The Pretty Wild"})
+	require.NoError(t, err)
+	assert.Equal(t, 1, countRows(t, store, `SELECT COUNT(*) FROM artist_releases WHERE artist_id = ? AND release_id = ?`, tpw.ID, albumID))
+}

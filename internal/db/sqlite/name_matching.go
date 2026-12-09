@@ -63,3 +63,30 @@ func (s *Sqlite) TracksByReleaseAndArtist(ctx context.Context, releaseID, artist
 	}
 	return tracks, nil
 }
+
+// keepMergedMbzID gives the entry merged into (toId) the MusicBrainz ID of the merged entry
+// (fromId) when it has none, so that listens carrying that ID keep finding it. table is "tracks",
+// "releases" or "artists"; it comes from this package, never from input. The ID is unique, so it is
+// taken off the merged entry first.
+func keepMergedMbzID(ctx context.Context, tx *sql.Tx, table string, fromId, toId int32) error {
+	if fromId == toId {
+		return nil
+	}
+	var from, to sql.NullString
+	if err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT musicbrainz_id FROM %s WHERE id = ?`, table), fromId).Scan(&from); err != nil {
+		return fmt.Errorf("keep merged MusicBrainz ID: %w", err)
+	}
+	if err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT musicbrainz_id FROM %s WHERE id = ?`, table), toId).Scan(&to); err != nil {
+		return fmt.Errorf("keep merged MusicBrainz ID: %w", err)
+	}
+	if !from.Valid || from.String == "" || (to.Valid && to.String != "") {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET musicbrainz_id = NULL WHERE id = ?`, table), fromId); err != nil {
+		return fmt.Errorf("keep merged MusicBrainz ID: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET musicbrainz_id = ? WHERE id = ?`, table), from.String, toId); err != nil {
+		return fmt.Errorf("keep merged MusicBrainz ID: %w", err)
+	}
+	return nil
+}

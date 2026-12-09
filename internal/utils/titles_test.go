@@ -25,6 +25,8 @@ func TestSplitFeaturing(t *testing.T) {
 		{"Song ft. Someone", "Song", []string{"someone"}},
 		{"Song featuring Someone", "Song", []string{"someone"}},
 		{"Song (Ft. Someone) ", "Song", []string{"someone"}},
+		{"Song feat. X (Live)", "Song (Live)", []string{"x"}},
+		{"Song ft. A & B [Remix]", "Song [Remix]", []string{"a", "b"}},
 		// Not credits.
 		{"Song (With Strings)", "Song (With Strings)", nil},
 		{"Left Feet Dancing", "Left Feet Dancing", nil},

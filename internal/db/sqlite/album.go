@@ -32,13 +32,21 @@ func (s *Sqlite) GetAlbum(ctx context.Context, opts db.GetAlbumOpts) (*models.Al
 		// Any name of the album counts, without case, an exact match first. Names
 		// MusicBrainz gave are left out: they are the titles of every edition of the album
 		// (deluxe, remaster...), which stay separate albums.
-		err := s.db.QueryRowContext(ctx, `
+		query := `
 			SELECT ra.release_id FROM release_aliases ra
 			JOIN artist_releases ar ON ra.release_id = ar.release_id
 			WHERE ra.alias = ? COLLATE NOCASE AND ar.artist_id = ?
 			  AND (ra.is_primary = 1 OR ra.source <> 'MusicBrainz')
-			ORDER BY ra.alias = ? DESC, ra.is_primary DESC LIMIT 1`,
-			opts.Title, opts.ArtistID, opts.Title).Scan(&id)
+			ORDER BY ra.alias = ? DESC, ra.is_primary DESC LIMIT 1`
+		args := []any{opts.Title, opts.ArtistID, opts.Title}
+		if opts.Exact {
+			query = `
+			SELECT r.id FROM releases_with_title r
+			JOIN artist_releases ar ON r.id = ar.release_id
+			WHERE r.title = ? AND ar.artist_id = ? LIMIT 1`
+			args = args[:2]
+		}
+		err := s.db.QueryRowContext(ctx, query, args...).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("GetAlbum: by artist+title: %w", db.ErrNotFound)
 		}
@@ -138,13 +146,16 @@ func (s *Sqlite) releaseByArtistAndTitles(ctx context.Context, artistID int32, t
 		JOIN artist_releases ar ON r.id = ar.release_id
 		WHERE ra.alias COLLATE NOCASE IN (%s) AND ar.artist_id = ?%s
 		  AND (ra.is_primary = 1 OR ra.source <> 'MusicBrainz')
-		ORDER BY ra.is_primary DESC LIMIT 1`, placeholders, noMbz)
+		ORDER BY ra.alias IN (%s) DESC, ra.is_primary DESC LIMIT 1`, placeholders, noMbz, placeholders)
 
-	args := make([]any, len(titles)+1)
-	for i, t := range titles {
-		args[i] = t
+	args := make([]any, 0, 2*len(titles)+1)
+	for _, t := range titles {
+		args = append(args, t)
 	}
-	args[len(titles)] = artistID
+	args = append(args, artistID)
+	for _, t := range titles {
+		args = append(args, t) // exact spellings first
+	}
 
 	var id int32
 	err := s.db.QueryRowContext(ctx, query, args...).Scan(&id)
@@ -595,6 +606,9 @@ func (s *Sqlite) MergeAlbums(ctx context.Context, fromId, toId int32, replaceIma
 
 	// The merged album's names become other names of the album it is merged into.
 	if err := keepMergedNames(ctx, tx, "release_aliases", "release_id", fromId, toId); err != nil {
+		return fmt.Errorf("MergeAlbums: %w", err)
+	}
+	if err := keepMergedMbzID(ctx, tx, "releases", fromId, toId); err != nil {
 		return fmt.Errorf("MergeAlbums: %w", err)
 	}
 

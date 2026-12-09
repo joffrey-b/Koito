@@ -28,7 +28,7 @@ func (s *Sqlite) GetTrack(ctx context.Context, opts db.GetTrackOpts) (*models.Tr
 		}
 		opts.ID = id
 	} else if len(opts.ArtistIDs) > 0 && opts.ReleaseID != 0 {
-		id, err := s.trackByTrackInfo(ctx, opts.Title, opts.ReleaseID, opts.ArtistIDs)
+		id, err := s.trackByTrackInfo(ctx, opts.Title, opts.ReleaseID, opts.ArtistIDs, opts.Exact)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("GetTrack: by track info: %w", db.ErrNotFound)
 		}
@@ -97,23 +97,27 @@ func (s *Sqlite) getTrackByID(ctx context.Context, id int32) (*models.Track, err
 }
 
 // trackByTrackInfo finds a track by title + release + all artist IDs. Mirrors GetTrackByTrackInfo.
-func (s *Sqlite) trackByTrackInfo(ctx context.Context, title string, releaseID int32, artistIDs []int32) (int32, error) {
+func (s *Sqlite) trackByTrackInfo(ctx context.Context, title string, releaseID int32, artistIDs []int32, exact bool) (int32, error) {
 	if len(artistIDs) == 0 {
 		return 0, errors.New("trackByTrackInfo: no artist IDs provided")
 	}
 	placeholders := strings.Repeat("?,", len(artistIDs))
 	placeholders = placeholders[:len(placeholders)-1]
 	// Any name of the track counts (a merged track keeps the names of the tracks merged
-	// into it), without case, an exact match first.
+	// into it), without case, an exact match first. Exact: the main name as is.
+	names := "ta.alias = ? COLLATE NOCASE"
+	if exact {
+		names = "ta.is_primary = 1 AND ta.alias = ?"
+	}
 	query := fmt.Sprintf(`
 		SELECT t.id FROM tracks t
 		JOIN track_aliases ta ON ta.track_id = t.id
 		JOIN artist_tracks at2 ON at2.track_id = t.id
-		WHERE ta.alias = ? COLLATE NOCASE AND t.release_id = ? AND at2.artist_id IN (%s)
+		WHERE %s AND t.release_id = ? AND at2.artist_id IN (%s)
 		GROUP BY t.id
 		HAVING COUNT(DISTINCT at2.artist_id) = ?
 		ORDER BY MAX(ta.alias = ?) DESC, MAX(ta.is_primary) DESC
-		LIMIT 1`, placeholders)
+		LIMIT 1`, names, placeholders)
 
 	args := make([]any, 2+len(artistIDs)+2)
 	args[0] = title
@@ -581,6 +585,9 @@ func (s *Sqlite) MergeTracks(ctx context.Context, fromId, toId int32) error {
 	// The merged track's names become other names of the track it is merged into, so
 	// that listens under them keep going to it.
 	if err := keepMergedNames(ctx, tx, "track_aliases", "track_id", fromId, toId); err != nil {
+		return fmt.Errorf("MergeTracks: %w", err)
+	}
+	if err := keepMergedMbzID(ctx, tx, "tracks", fromId, toId); err != nil {
 		return fmt.Errorf("MergeTracks: %w", err)
 	}
 

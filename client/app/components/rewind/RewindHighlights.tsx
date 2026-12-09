@@ -19,6 +19,7 @@ import {
   loyalTile,
   milestoneTile,
   onRepeatTile,
+  shiftTile,
   streakTile,
   styleTile,
   type DetailTileContext,
@@ -121,6 +122,7 @@ export default function RewindHighlights({
     comebackTile(details),
     climbTile(details),
     dropTile(details),
+    shiftTile(details),
     loyalTile(details),
     styleTile(details),
     milestoneTile(details),
@@ -155,5 +157,10 @@ export default function RewindHighlights({
   const shown = tiles.filter((tile) => tile !== null);
   if (shown.length === 0) return null;
 
-  return <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">{shown}</div>;
+  // Dense, so that a tile spanning both columns leaves no hole before it.
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 grid-flow-row-dense gap-4">
+      {shown}
+    </div>
+  );
 }

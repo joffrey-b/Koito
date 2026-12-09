@@ -522,6 +522,10 @@ type RewindStats = {
   artist_streak?: Streak & { artist: Artist }; // the longest run of days with one artist
   biggest_climb?: RankChange; // since the month or year before
   biggest_drop?: RankChange; // since the month or year before; rank 0 when not played
+  top_artists_shift?: {
+    now: ArtistPlace[]; // the period's top artists; listen_count is for the period
+    before: ArtistPlace[]; // the previous period's; listen_count is for that period
+  };
   loyal?: { artist: Artist; years: number; rank: number }[]; // yearly Rewinds only
   comeback?: { artist: Artist; last_before: number; back_on: number };
   first_listen?: ListenMoment;
@@ -546,6 +550,11 @@ type RankChange = {
   rank: number;
   previous_rank: number;
   previous_plays: number;
+};
+type ArtistPlace = {
+  artist: Artist;
+  rank: number; // in the period; 0 when not played
+  previous_rank: number; // in the period before; 0 when not played
 };
 type ListenMoment = {
   track: Track;
@@ -578,6 +587,7 @@ export type {
   TrackPlays,
   Streak,
   RankChange,
+  ArtistPlace,
   ListenMoment,
   ImageList,
   MissingImageItem,

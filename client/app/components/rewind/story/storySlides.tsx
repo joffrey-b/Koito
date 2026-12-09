@@ -17,6 +17,7 @@ import {
   measureMonths,
   MONTHS,
   parseDay,
+  periodLabel,
 } from "../rewindData";
 import {
   Big,
@@ -38,6 +39,7 @@ import {
   loyalSlide,
   milestoneSlide,
   onRepeatSlide,
+  shiftSlide,
   streakSlide,
   styleSlide,
 } from "./detailSlides";
@@ -71,7 +73,7 @@ export interface SlideContext {
 export function buildSlides(c: SlideContext): Slide[] {
   const { stats } = c;
   const slides: Slide[] = [];
-  const period = stats.title.replace(/^Your\s+/, "").replace(/\s+Rewind$/, "").trim();
+  const period = periodLabel(stats);
   const timeLabel = (v: number) => formatTimeListened(Math.round(v), c.timeUnit);
 
   // Without track durations the time listened is 0, so the opening counts plays instead.
@@ -277,6 +279,7 @@ export function buildSlides(c: SlideContext): Slide[] {
     });
   }
   add(comebackSlide(c));
+  add(shiftSlide(c));
   add(climbersSlide(c));
   add(loyalSlide(c));
   add(styleSlide(c));

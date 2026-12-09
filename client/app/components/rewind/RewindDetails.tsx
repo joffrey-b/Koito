@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import type { RewindStats, Track } from "api/api";
+import type { Artist, RewindStats, Track } from "api/api";
 import { formatDate, formatDateTime } from "~/utils/utils";
 import Image from "../primitives/Image";
 import RewindTile from "./RewindTile";
@@ -8,7 +8,9 @@ import {
   artistNames,
   ordinal,
   parseDay,
+  periodLabel,
   periodNoun,
+  rankMove,
   repeatSameDay,
   topArtistsShare,
 } from "./rewindData";
@@ -208,6 +210,74 @@ export function dropTile({ stats, previousLabel }: DetailTileContext) {
           ? `#${drop.rank} · ${plays(artist.listen_count)}`
           : `not played this ${periodNoun(stats)}`}
       </Row>
+    </RewindTile>
+  );
+}
+
+// A top list of the side by side tile: ranks, linked names and a note about each.
+function ShiftColumn({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: { artist: Artist; rank: number; note: string; up?: boolean }[];
+}) {
+  return (
+    <div className="flex flex-col gap-1 min-w-0">
+      <p className="text-sm font-semibold text-(--color-fg-secondary)">
+        {title}
+      </p>
+      {rows.map((r) => (
+        <div key={r.artist.id} className="flex items-baseline gap-2 text-sm">
+          <span className="w-7 shrink-0 text-(--color-fg-secondary)">
+            #{r.rank}
+          </span>
+          <Link
+            to={`/artist/${r.artist.id}`}
+            className="font-semibold hover:underline truncate"
+          >
+            {r.artist.name}
+          </Link>
+          <span
+            className={`ml-auto shrink-0 ${r.up ? "text-(--color-primary)" : "text-(--color-fg-secondary)"}`}
+          >
+            {r.note}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function shiftTile({ stats, previousLabel }: DetailTileContext) {
+  const shift = stats.top_artists_shift;
+  if (!shift || !previousLabel) return null;
+  const current = periodLabel(stats);
+  return (
+    <RewindTile
+      key="shift"
+      label={`${current} vs ${previousLabel}`}
+      className="sm:col-span-2"
+    >
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-4 mt-1">
+        <ShiftColumn
+          title={current}
+          rows={shift.now.map((p) => ({
+            artist: p.artist,
+            rank: p.rank,
+            note: rankMove(p) ?? `not played in ${previousLabel}`,
+            up: p.previous_rank > p.rank,
+          }))}
+        />
+        <ShiftColumn
+          title={previousLabel}
+          rows={shift.before.map((p) => ({
+            artist: p.artist,
+            rank: p.previous_rank,
+            note: p.rank > 0 ? `now #${p.rank}` : `not played in ${current}`,
+          }))}
+        />
+      </div>
     </RewindTile>
   );
 }

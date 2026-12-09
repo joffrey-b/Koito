@@ -67,6 +67,20 @@ type RankChange struct {
 	PreviousPlays int64          `json:"previous_plays"`
 }
 
+// TopArtistsShift sets the top artists beside those of the previous period, with the place each
+// one has in the other period.
+type TopArtistsShift struct {
+	Now    []ArtistPlace `json:"now"`    // the period's top artists; ListenCount is for the period
+	Before []ArtistPlace `json:"before"` // the previous period's; ListenCount is for that period
+}
+
+// ArtistPlace is an artist's rank in a period and in the previous one, 0 where it wasn't played.
+type ArtistPlace struct {
+	Artist       *models.Artist `json:"artist"`
+	Rank         int            `json:"rank"`
+	PreviousRank int            `json:"previous_rank"`
+}
+
 // LoyalArtist is an artist in the top 10 artists of several years in a row.
 type LoyalArtist struct {
 	Artist *models.Artist `json:"artist"` // ListenCount and TimeListened are for the period
@@ -307,6 +321,10 @@ func addArtistTrends(ctx context.Context, store summaryStore, tf db.Timeframe, s
 				return fmt.Errorf("addArtistTrends: drop: %w", err)
 			}
 		}
+
+		if err := addTopArtistsShift(ctx, store, prev, ranks, previousRanks, s); err != nil {
+			return fmt.Errorf("addArtistTrends: %w", err)
+		}
 	}
 
 	if yearly && hasHistory {
@@ -367,6 +385,30 @@ func addArtistTrends(ctx context.Context, store summaryStore, tf db.Timeframe, s
 			s.Comeback = &Comeback{Artist: artist, LastBefore: r.LastBefore, BackOn: r.FirstListen}
 		}
 	}
+	return nil
+}
+
+// addTopArtistsShift sets the top artists beside those of the previous period, given each
+// artist's rank in both periods.
+func addTopArtistsShift(ctx context.Context, store summaryStore, prev db.Timeframe, ranks, previousRanks map[int32]int, s *Summary) error {
+	if len(s.TopArtists) == 0 {
+		return nil
+	}
+	previousTop, err := store.GetTopArtistsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: len(s.TopArtists), Timeframe: prev})
+	if err != nil {
+		return fmt.Errorf("addTopArtistsShift: %w", err)
+	}
+	if len(previousTop.Items) == 0 {
+		return nil
+	}
+	shift := &TopArtistsShift{}
+	for _, a := range s.TopArtists {
+		shift.Now = append(shift.Now, ArtistPlace{Artist: a.Item, Rank: int(a.Rank), PreviousRank: previousRanks[a.Item.ID]})
+	}
+	for _, a := range previousTop.Items {
+		shift.Before = append(shift.Before, ArtistPlace{Artist: a.Item, Rank: ranks[a.Item.ID], PreviousRank: int(a.Rank)})
+	}
+	s.TopArtistsShift = shift
 	return nil
 }
 

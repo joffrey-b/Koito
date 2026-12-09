@@ -5,7 +5,9 @@ import {
   artistNames,
   ordinal,
   parseDay,
+  periodLabel,
   periodNoun,
+  rankMove,
   repeatSameDay,
   topArtistsShare,
 } from "../rewindData";
@@ -228,6 +230,75 @@ export function climbersSlide(c: SlideContext): Slide | null {
             </div>
           ))}
         </div>
+      </>
+    ),
+  };
+}
+
+export function shiftSlide(c: SlideContext): Slide | null {
+  const shift = c.stats.top_artists_shift;
+  if (!shift || !c.previousLabel) return null;
+  const current = periodLabel(c.stats);
+  const lists = [
+    {
+      title: current,
+      rows: shift.now.map((p) => ({
+        id: p.artist.id,
+        rank: p.rank,
+        name: p.artist.name,
+        note: rankMove(p) ?? "new",
+        up: p.previous_rank > p.rank,
+      })),
+    },
+    {
+      title: c.previousLabel,
+      rows: shift.before.map((p) => ({
+        id: p.artist.id,
+        rank: p.previous_rank,
+        name: p.artist.name,
+        note: p.rank > 0 ? `now #${p.rank}` : "now: no plays",
+        up: false,
+      })),
+    },
+  ];
+  return {
+    key: "shift",
+    image: shift.now[0]?.artist.image.small,
+    durationMs: 8000,
+    content: (
+      <>
+        <Label>
+          {current} vs {c.previousLabel}
+        </Label>
+        <div className="flex flex-col gap-6 mt-4 w-full max-w-[340px]">
+          {lists.map((list) => (
+            <div key={list.title} className="flex flex-col gap-1.5">
+              <p className="text-sm text-(--color-fg-secondary) text-left">
+                {list.title}
+              </p>
+              {list.rows.map((r) => (
+                <div key={r.id} className="flex items-baseline gap-3 text-lg">
+                  <span className="w-8 shrink-0 text-left text-(--color-fg-secondary)">
+                    #{r.rank}
+                  </span>
+                  <span className="font-semibold truncate text-left">
+                    {r.name}
+                  </span>
+                  <span
+                    className={`ml-auto shrink-0 text-base ${r.up ? "text-(--color-primary) font-semibold" : "text-(--color-fg-secondary)"}`}
+                  >
+                    {r.note}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        {shift.now.some((p) => p.previous_rank === 0) && (
+          <p className="text-sm text-(--color-fg-secondary) mt-4">
+            new: not played in {c.previousLabel}
+          </p>
+        )}
       </>
     ),
   };

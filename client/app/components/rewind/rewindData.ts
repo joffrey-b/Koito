@@ -1,9 +1,32 @@
-import type { ListeningHabits, RewindStats, Track } from "api/api";
+import type {
+  ArtistPlace,
+  ListeningHabits,
+  RewindStats,
+  Track,
+} from "api/api";
 
 // Helpers shared by the Rewind card, its story and its shareable image, so all show the same
 // things.
 
 const numberFormatter = new Intl.NumberFormat();
+
+// The period of a Rewind, from its title: "2025" or "November 2026".
+export function periodLabel(stats: RewindStats): string {
+  return stats.title
+    .replace(/^Your\s+/, "")
+    .replace(/\s+Rewind$/, "")
+    .trim();
+}
+
+// How an artist of the period's top list moved since the period before: "▲ 4" when it climbed
+// 4 places, "▼ 2" when it dropped 2, "=" when it kept its place, null when it wasn't played then.
+export function rankMove(place: ArtistPlace): string | null {
+  if (place.previous_rank === 0) return null;
+  const places = place.previous_rank - place.rank;
+  if (places > 0) return `▲ ${places}`;
+  if (places < 0) return `▼ ${-places}`;
+  return "=";
+}
 
 // "year" for a yearly Rewind, which has months, "month" otherwise.
 export function periodNoun(stats: RewindStats): "year" | "month" {

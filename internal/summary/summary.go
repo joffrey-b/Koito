@@ -34,19 +34,20 @@ type Summary struct {
 	Months        []MonthListening    `json:"months,omitempty"`         // yearly summaries only
 
 	// More facts (see details.go); omitted when there is nothing to show.
-	OnRepeat        *TrackPlays   `json:"on_repeat,omitempty"`     // the most plays of a track in a row
-	TrackDay        *TrackPlays   `json:"track_day,omitempty"`     // the most plays of a track in one day
-	Streak          *Streak       `json:"streak,omitempty"`        // the longest run of days with music
-	ArtistStreak    *Streak       `json:"artist_streak,omitempty"` // the longest run of days with one artist
-	BiggestClimb    *RankChange   `json:"biggest_climb,omitempty"` // since the month or year before
-	BiggestDrop     *RankChange   `json:"biggest_drop,omitempty"`  // since the month or year before
-	Loyal           []LoyalArtist `json:"loyal,omitempty"`         // yearly summaries only
-	Comeback        *Comeback     `json:"comeback,omitempty"`
-	FirstListen     *ListenMoment `json:"first_listen,omitempty"`
-	LastListen      *ListenMoment `json:"last_listen,omitempty"`
-	Milestone       *Milestone    `json:"milestone,omitempty"`
-	TopArtistsPlays int           `json:"top_artists_plays"`          // listens crediting at least one of TopArtists
-	FavouriteTracks []ArtistTrack `json:"favourite_tracks,omitempty"` // each top artist's most played track
+	OnRepeat        *TrackPlays      `json:"on_repeat,omitempty"`         // the most plays of a track in a row
+	TrackDay        *TrackPlays      `json:"track_day,omitempty"`         // the most plays of a track in one day
+	Streak          *Streak          `json:"streak,omitempty"`            // the longest run of days with music
+	ArtistStreak    *Streak          `json:"artist_streak,omitempty"`     // the longest run of days with one artist
+	BiggestClimb    *RankChange      `json:"biggest_climb,omitempty"`     // since the month or year before
+	BiggestDrop     *RankChange      `json:"biggest_drop,omitempty"`      // since the month or year before
+	TopArtistsShift *TopArtistsShift `json:"top_artists_shift,omitempty"` // the top artists beside the month or year before
+	Loyal           []LoyalArtist    `json:"loyal,omitempty"`             // yearly summaries only
+	Comeback        *Comeback        `json:"comeback,omitempty"`
+	FirstListen     *ListenMoment    `json:"first_listen,omitempty"`
+	LastListen      *ListenMoment    `json:"last_listen,omitempty"`
+	Milestone       *Milestone       `json:"milestone,omitempty"`
+	TopArtistsPlays int              `json:"top_artists_plays"`          // listens crediting at least one of TopArtists
+	FavouriteTracks []ArtistTrack    `json:"favourite_tracks,omitempty"` // each top artist's most played track
 }
 
 // PeriodTotals is how much was listened to in a period.

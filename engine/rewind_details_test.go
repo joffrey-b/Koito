@@ -159,6 +159,23 @@ func TestRewindDetails(t *testing.T) {
 		assert.Equal(t, 1, s.BiggestDrop.PreviousRank)
 		assert.EqualValues(t, 9, s.BiggestDrop.PreviousPlays)
 
+		// The top 5 of 2025 beside those of 2024, each with its place in the other year.
+		require.NotNil(t, s.TopArtistsShift)
+		place := func(p summary.ArtistPlace) [3]int32 {
+			return [3]int32{p.Artist.ID, int32(p.Rank), int32(p.PreviousRank)}
+		}
+		var now, before [][3]int32
+		for _, p := range s.TopArtistsShift.Now {
+			now = append(now, place(p))
+		}
+		for _, p := range s.TopArtistsShift.Before {
+			before = append(before, place(p))
+		}
+		id := func(name string) int32 { return artists[name].id }
+		assert.Equal(t, [][3]int32{{id("I"), 1, 9}, {id("A"), 2, 7}, {id("B"), 3, 8}, {id("L"), 4, 0}, {id("D"), 5, 2}}, now)
+		assert.Equal(t, [][3]int32{{id("C"), 0, 1}, {id("D"), 5, 2}, {id("E"), 5, 3}, {id("F"), 0, 4}, {id("G"), 0, 5}}, before)
+		assert.EqualValues(t, 9, s.TopArtistsShift.Before[0].Artist.ListenCount, "C's plays in 2024")
+
 		// A is in the top 10 of 2023, 2024 and 2025; the others of 2025 for two years at most.
 		require.Len(t, s.Loyal, 1)
 		assert.Equal(t, artists["A"].id, s.Loyal[0].Artist.ID)
@@ -209,9 +226,10 @@ func TestRewindDetails(t *testing.T) {
 		assert.Equal(t, artists["A"].id, s.ArtistStreak.Artist.ID)
 		assert.Equal(t, 31, s.ArtistStreak.Days)
 		assert.Nil(t, s.Loyal, "monthly summaries have no loyal artists")
-		// Nothing was played in December 2022: no climb, no drop.
+		// Nothing was played in December 2022: no climb, no drop, nothing to set beside.
 		assert.Nil(t, s.BiggestClimb)
 		assert.Nil(t, s.BiggestDrop)
+		assert.Nil(t, s.TopArtistsShift)
 		// One listen a day: never twice in a row.
 		assert.Nil(t, s.OnRepeat)
 		assert.Nil(t, s.TrackDay)

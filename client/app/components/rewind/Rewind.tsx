@@ -4,9 +4,12 @@ import { RewindTopItem } from "./RewindTopItem";
 import RewindHighlights from "./RewindHighlights";
 import RewindMonths from "./RewindMonths";
 import ShareRewindModal from "./ShareRewindModal";
+import PlaylistModal from "./PlaylistModal";
+import { periodLabel } from "./rewindData";
+import { useAppContext } from "~/providers/AppProvider";
 import RewindStory from "./story/RewindStory";
 import { useCallback, useEffect, useState } from "react";
-import { Play, Share2 } from "lucide-react";
+import { ListMusic, Play, Share2 } from "lucide-react";
 import {
   formatTimeListened,
   TIME_UNIT_HINT,
@@ -19,6 +22,8 @@ interface Props {
   includeTime?: boolean;
   // The period before this one, e.g. "January 2026" or "2025", for the comparison.
   previousLabel?: string;
+  // The Rewind's year and month, for a playlist of its top songs.
+  period?: { year: number; month?: number };
 }
 
 const numberFormatter = new Intl.NumberFormat();
@@ -28,6 +33,8 @@ export default function Rewind(props: Props) {
   const [timeUnit, cycleTimeUnit] = useTimeUnit();
   const [shareOpen, setShareOpen] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
+  const [playlistOpen, setPlaylistOpen] = useState(false);
+  const { user } = useAppContext();
   const closeStory = useCallback(() => setStoryOpen(false), []);
   const shareFromStory = useCallback(() => {
     setStoryOpen(false);
@@ -108,7 +115,27 @@ export default function Rewind(props: Props) {
             <Share2 size={16} />
             Share
           </button>
+          {user && props.period && (
+            <button
+              type="button"
+              onClick={() => setPlaylistOpen(true)}
+              title="Make a playlist of the top songs"
+              className="flex items-center gap-1.5 text-sm text-(--color-fg-secondary) hover:text-(--color-fg) cursor-pointer"
+            >
+              <ListMusic size={16} />
+              Playlist
+            </button>
+          )}
         </div>
+        {props.period && (
+          <PlaylistModal
+            open={playlistOpen}
+            setOpen={setPlaylistOpen}
+            year={props.period.year}
+            month={props.period.month}
+            period={periodLabel(props.stats)}
+          />
+        )}
         <RewindStory
           open={storyOpen}
           onClose={closeStory}

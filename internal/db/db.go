@@ -54,6 +54,7 @@ type AlbumStore interface {
 	CountNewAlbums(ctx context.Context, timeframe Timeframe) (int64, error)
 	AlbumsWithoutImages(ctx context.Context, from int32) ([]*models.Album, error)
 	AlbumsMissingImages(ctx context.Context, limit int) ([]MissingImageItem, int64, error)
+	GetAlbumTitles(ctx context.Context, ids []int32) (map[int32]string, error)
 }
 
 type TrackStore interface {

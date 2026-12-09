@@ -215,6 +215,10 @@ export default function RewindPage() {
             <Rewind
               stats={stats}
               includeTime={showTime}
+              period={{
+                year: loadedYear,
+                month: loadedMonth && loadedMonth > 0 ? loadedMonth : undefined,
+              }}
               previousLabel={
                 loadedMonth && loadedMonth > 0
                   ? `${months[(loadedMonth + 10) % 12]} ${loadedMonth === 1 ? loadedYear - 1 : loadedYear}`

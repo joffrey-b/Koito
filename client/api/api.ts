@@ -110,6 +110,30 @@ async function getMissingImages(
   return handleJson<MissingImagesResponse>(r);
 }
 
+// A playlist of a year's or a month's top tracks, on the Subsonic server.
+type TopPlaylistParams = {
+  year: number;
+  month?: number; // the whole year without it
+  songs: number;
+  name?: string; // "Your Top Songs <period>" when empty
+};
+
+async function previewTopPlaylist(p: TopPlaylistParams): Promise<PlaylistPlan> {
+  const q = new URLSearchParams({ year: String(p.year), songs: String(p.songs) });
+  if (p.month) q.set("month", String(p.month));
+  if (p.name) q.set("name", p.name);
+  const r = await fetch(`/apis/web/v1/playlists/top?${q}`);
+  return handleJson<PlaylistPlan>(r);
+}
+
+async function createTopPlaylist(p: TopPlaylistParams): Promise<PlaylistResult> {
+  const r = await fetch("/apis/web/v1/playlists/top", {
+    method: "POST",
+    body: JSON.stringify(p),
+  });
+  return handleJson<PlaylistResult>(r);
+}
+
 async function getDuplicates(): Promise<DuplicatesResponse> {
   const r = await fetch("/apis/web/v1/duplicates");
   return handleJson<DuplicatesResponse>(r);
@@ -352,6 +376,8 @@ export {
   getMissingImages,
   getDuplicates,
   deleteListenAt,
+  previewTopPlaylist,
+  createTopPlaylist,
 };
 type MissingImageItem = {
   id: number;
@@ -364,6 +390,28 @@ type MissingImagesResponse = {
   total: number;
   items: MissingImageItem[];
 };
+// One of the top tracks, with the Subsonic library's song chosen for it.
+type PlaylistEntry = {
+  rank: number;
+  track_id: number;
+  title: string;
+  artists: string[];
+  album: string;
+  listens: number;
+  song?: { id: string; title: string; album: string; artists: string[] };
+  // How the song was chosen: on the same album, on the same album once its edition is set aside,
+  // the only version, or the version played the most on the server.
+  rule?: "same_album" | "edition_aside" | "only_version" | "most_played";
+  skipped?: "not_found" | "same_song";
+};
+type PlaylistPlan = {
+  name: string;
+  asked: number;
+  songs: PlaylistEntry[]; // in the playlist, in order
+  skipped: PlaylistEntry[]; // left out, their places filled by the next tracks
+  replaces: boolean; // the user's playlist with that name gets these songs instead
+};
+type PlaylistResult = PlaylistPlan & { playlist_id: string };
 // An entry of a group of possible duplicates; each group starts with the one suggested to keep.
 type Duplicate = {
   id: number;
@@ -519,6 +567,7 @@ type Config = {
   date_format: string;
   clock_format: string;
   week_start: string;
+  subsonic_enabled?: boolean; // a Subsonic server is configured, to make playlists on
 };
 type NowPlaying = {
   currently_playing: boolean;
@@ -632,6 +681,10 @@ export type {
   MissingImagesResponse,
   Duplicate,
   QuickRepeat,
+  TopPlaylistParams,
+  PlaylistEntry,
+  PlaylistPlan,
+  PlaylistResult,
   DuplicatesResponse,
   HabitBucket,
   ListeningHabits,

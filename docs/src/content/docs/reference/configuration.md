@@ -128,12 +128,12 @@ If the environment variable is defined without **and** with the suffix at the sa
 ##### KOITO_SUBSONIC_URL
 
 - Required: `true` if KOITO_SUBSONIC_PARAMS is set
-- Description: The URL of your subsonic compatible music server. For example, `https://navidrome.mydomain.com`.
+- Description: The URL of your subsonic compatible music server. For example, `https://navidrome.mydomain.com`. Koito fetches images from it, and makes playlists of your top songs on it from the Rewind page.
 
 ##### KOITO_SUBSONIC_PARAMS
 
 - Required: `true` if KOITO_SUBSONIC_URL is set
-- Description: The `u`, `t`, and `s` authentication parameters to use for authenticated requests to your subsonic server, in the format `u=XXX&t=XXX&s=XXX`. An easy way to find them is to open the network tab in the developer tools of your browser of choice and copy them from a request.
+- Description: The `u`, `t`, and `s` authentication parameters to use for authenticated requests to your subsonic server, in the format `u=XXX&t=XXX&s=XXX`. An easy way to find them is to open the network tab in the developer tools of your browser of choice and copy them from a request. Playlists made from the Rewind page belong to the user `u`.
   :::caution
   If Koito is unable to validate your Subsonic configuration, it will fail to start. If you notice your container isn't running after
   changing these parameters, check the logs!

@@ -46,12 +46,12 @@ type Duplicates struct {
 	Tracks  [][]Duplicate `json:"tracks"`
 }
 
-// comparableName is a name without case, accents, spaces or punctuation: only its letters and
+// ComparableName is a name without case, accents, spaces or punctuation: only its letters and
 // digits, in any script, in lower case and without their accent marks ("Beyoncé" and "Beyonce"
 // compare the same; "MØ" and "M", or "Røyksopp" and "Royksopp", don't, as "ø" is a letter of its
 // own). A name without any letter or digit, such as "!!!", is kept as it is, in lower case and
 // with single spaces.
-func comparableName(name string) string {
+func ComparableName(name string) string {
 	var b strings.Builder
 	for _, r := range norm.NFKD.String(name) {
 		if unicode.IsLetter(r) || unicode.IsNumber(r) {
@@ -123,7 +123,7 @@ func FindDuplicates(artists []db.ListenedArtist, albums []db.ListenedAlbum, trac
 		artistEntries = append(artistEntries, Duplicate{ID: a.ID, Name: a.Name, Listens: a.Listens})
 	}
 	out.Artists = sortGroups(groupBy(artistEntries, func(d Duplicate) string {
-		return comparableName(d.Name)
+		return ComparableName(d.Name)
 	}, mostPlayed))
 
 	albumEntries := make([]Duplicate, 0, len(albums))
@@ -135,7 +135,7 @@ func FindDuplicates(artists []db.ListenedArtist, albums []db.ListenedAlbum, trac
 		albumEntries = append(albumEntries, d)
 	}
 	out.Albums = sortGroups(groupBy(albumEntries, func(d Duplicate) string {
-		return comparableName(d.Name) + "\x00" + comparableName(mainArtist(d))
+		return ComparableName(d.Name) + "\x00" + ComparableName(mainArtist(d))
 	}, mostPlayed))
 
 	out.Tracks = sortGroups(trackDuplicates(tracks))
@@ -151,7 +151,7 @@ func mainArtist(d Duplicate) string {
 
 // trackVariant is a track with its title without featuring credits, the featured artists its
 // title credits, and all its featured artists: those of its title and its artists other than the
-// main one. Featured artists are compared by comparableName.
+// main one. Featured artists are compared by ComparableName.
 type trackVariant struct {
 	Duplicate
 	base     string
@@ -185,22 +185,22 @@ func trackDuplicates(tracks []db.ListenedTrack) [][]Duplicate {
 			featured:  make(map[string]bool),
 		}
 		for _, name := range credited {
-			v.credited[comparableName(name)] = true
-			v.featured[comparableName(name)] = true
+			v.credited[ComparableName(name)] = true
+			v.featured[ComparableName(name)] = true
 		}
 		for i, artist := range t.Artists {
 			if i == 0 {
 				continue
 			}
 			for _, name := range utils.SplitCreditNames(artist) {
-				v.featured[comparableName(name)] = true
+				v.featured[ComparableName(name)] = true
 			}
 		}
 		variants = append(variants, v)
 	}
 
 	groups := groupBy(variants, func(v trackVariant) string {
-		return comparableName(v.Album) + "\x00" + comparableName(mainArtist(v.Duplicate)) + "\x00" + comparableName(v.base)
+		return ComparableName(v.Album) + "\x00" + ComparableName(mainArtist(v.Duplicate)) + "\x00" + ComparableName(v.base)
 	}, func(a, b trackVariant) bool {
 		if len(a.featured) != len(b.featured) {
 			return len(a.featured) > len(b.featured)

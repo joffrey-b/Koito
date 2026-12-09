@@ -35,7 +35,8 @@ page) and look for the part of the URL that looks like `u=<username>&t=<random_s
 is what you need to copy and provide to Koito.
 :::note
 If you don't want to use Navidrome to provide images to Koito, you can skip the `KOITO_SUBSONIC_URL` and `KOITO_SUBSONIC_PARAMS`
-variables entirely.
+variables entirely. Without them, Koito can't make playlists of your top songs on Navidrome either (the **Playlist** button of the
+Rewind page).
 :::
 
 ## Configure Navidrome

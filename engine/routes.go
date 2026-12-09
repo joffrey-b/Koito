@@ -13,7 +13,9 @@ import (
 	"github.com/gabehf/koito/engine/middleware"
 	"github.com/gabehf/koito/internal/cfg"
 	"github.com/gabehf/koito/internal/db"
+	"github.com/gabehf/koito/internal/logger"
 	mbz "github.com/gabehf/koito/internal/mbz"
+	"github.com/gabehf/koito/internal/playlist"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
@@ -33,6 +35,17 @@ func bindRoutes(
 		}))
 	}
 	r.Use(chimiddleware.GetHead)
+
+	// Playlists go to the Subsonic server Koito fetches images from, when one is configured.
+	var playlists *playlist.Service
+	if cfg.SubsonicEnabled() {
+		client, err := playlist.NewClient(cfg.SubsonicUrl(), cfg.SubsonicParams(), cfg.UserAgent())
+		if err != nil {
+			logger.Get().Warn().Err(err).Msg("Playlists to the Subsonic server are disabled")
+		} else {
+			playlists = playlist.NewService(client)
+		}
+	}
 
 	r.With(chimiddleware.RequestSize(5<<20)).
 		Get("/image/{image_id}/{filename}", handlers.ImageHandler(db))
@@ -135,6 +148,8 @@ func bindRoutes(
 
 			r.Get("/images/missing", handlers.MissingImagesHandler(db))
 			r.Get("/duplicates", handlers.DuplicatesHandler(db))
+			r.Get("/playlists/top", handlers.TopPlaylistPreviewHandler(db, playlists))
+			r.Post("/playlists/top", handlers.CreateTopPlaylistHandler(db, playlists))
 
 			r.Get("/export", handlers.ExportHandler(db))
 			r.Delete("/data", handlers.PurgeAllDataHandler(db))

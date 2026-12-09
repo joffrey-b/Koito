@@ -50,7 +50,7 @@ export default function PlaylistModal({
   month,
   period,
 }: Props) {
-  const { subsonicEnabled } = useAppContext();
+  const { playlistsEnabled } = useAppContext();
   const [songs, setSongs] = useState("50");
   const [name, setName] = useState("");
   const [plan, setPlan] = useState<PlaylistPlan | null>(null);
@@ -87,12 +87,18 @@ export default function PlaylistModal({
       if (what === "preview") {
         setPlan(await previewTopPlaylist(params));
       } else {
-        const r = await createTopPlaylist(params);
+        // The previewed songs, so that the playlist made is the one shown.
+        const expect = (plan?.songs ?? []).flatMap((e) =>
+          e.song ? [e.song.id] : [],
+        );
+        const r = await createTopPlaylist({ ...params, expect });
         setResult(r);
         setPlan(r);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      // After a failed creation, a new preview shows where things stand.
+      if (what === "create") setPlan(null);
     } finally {
       setLoading(null);
     }
@@ -101,7 +107,7 @@ export default function PlaylistModal({
   return (
     <Modal isOpen={open} onClose={() => setOpen(false)} maxW={640}>
       <SubHeader>Make a playlist</SubHeader>
-      {!subsonicEnabled ? (
+      {!playlistsEnabled ? (
         <div className="flex flex-col gap-3">
           <p>
             Koito makes playlists on your Subsonic server, such as Navidrome,

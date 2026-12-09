@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gabehf/koito/internal/cfg"
 	"github.com/gabehf/koito/internal/db"
 	"github.com/gabehf/koito/internal/logger"
 	"github.com/gabehf/koito/internal/playlist"
@@ -20,6 +21,8 @@ type topPlaylistParams struct {
 	Month int    `json:"month"` // 0 for the whole year
 	Songs int    `json:"songs"`
 	Name  string `json:"name"`
+	// The previewed songs, by ID: the playlist is made only if they are still the same.
+	Expect []string `json:"expect"`
 }
 
 func (p topPlaylistParams) request(r *http.Request) (playlist.Request, error) {
@@ -38,10 +41,19 @@ func (p topPlaylistParams) request(r *http.Request) (playlist.Request, error) {
 		Period:    period,
 		Songs:     p.Songs,
 		Name:      strings.TrimSpace(p.Name),
+		Expect:    p.Expect,
 	}, nil
 }
 
-const subsonicMissing = "playlists need a Subsonic server: set KOITO_SUBSONIC_URL and KOITO_SUBSONIC_PARAMS"
+// writeUnavailable explains why playlists can't be made: no Subsonic server configured, or
+// parameters playlists can't use.
+func writeUnavailable(w http.ResponseWriter) {
+	msg := "playlists need a Subsonic server: set KOITO_SUBSONIC_URL and KOITO_SUBSONIC_PARAMS"
+	if cfg.SubsonicEnabled() {
+		msg = "KOITO_SUBSONIC_PARAMS can't be used for playlists: it needs u=<user>&t=<token>&s=<salt>"
+	}
+	utils.WriteError(w, msg, http.StatusServiceUnavailable)
+}
 
 // writePlaylistError answers with a message the user can act on: what was wrong with the request,
 // or what the Subsonic server answered.
@@ -65,7 +77,7 @@ func writePlaylistError(w http.ResponseWriter, r *http.Request, err error) {
 func TopPlaylistPreviewHandler(store playlist.Store, svc *playlist.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
-			utils.WriteError(w, subsonicMissing, http.StatusServiceUnavailable)
+			writeUnavailable(w)
 			return
 		}
 		q := r.URL.Query()
@@ -92,7 +104,7 @@ func TopPlaylistPreviewHandler(store playlist.Store, svc *playlist.Service) http
 func CreateTopPlaylistHandler(store playlist.Store, svc *playlist.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
-			utils.WriteError(w, subsonicMissing, http.StatusServiceUnavailable)
+			writeUnavailable(w)
 			return
 		}
 		params, err := utils.DecodeBody[topPlaylistParams](r)

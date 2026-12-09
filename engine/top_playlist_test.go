@@ -17,11 +17,11 @@ func TestTopPlaylistWithoutSubsonic(t *testing.T) {
 	login(t)
 
 	var cfg struct {
-		SubsonicEnabled *bool `json:"subsonic_enabled"`
+		PlaylistsEnabled *bool `json:"playlists_enabled"`
 	}
 	getJSON(t, "/apis/web/v1/config", &cfg)
-	require.NotNil(t, cfg.SubsonicEnabled)
-	assert.False(t, *cfg.SubsonicEnabled)
+	require.NotNil(t, cfg.PlaylistsEnabled)
+	assert.False(t, *cfg.PlaylistsEnabled)
 
 	resp, err := http.Get(host() + "/apis/web/v1/playlists/top?year=2025&songs=50")
 	require.NoError(t, err)

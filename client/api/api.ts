@@ -116,6 +116,7 @@ type TopPlaylistParams = {
   month?: number; // the whole year without it
   songs: number;
   name?: string; // "Your Top Songs <period>" when empty
+  expect?: string[]; // the previewed songs: the playlist is made only if they are still those
 };
 
 async function previewTopPlaylist(p: TopPlaylistParams): Promise<PlaylistPlan> {
@@ -567,7 +568,7 @@ type Config = {
   date_format: string;
   clock_format: string;
   week_start: string;
-  subsonic_enabled?: boolean; // a Subsonic server is configured, to make playlists on
+  playlists_enabled?: boolean; // playlists can be made on a Subsonic server
 };
 type NowPlaying = {
   currently_playing: boolean;

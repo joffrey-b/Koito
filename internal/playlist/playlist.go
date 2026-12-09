@@ -47,6 +47,9 @@ type Request struct {
 	Period    string // the period's name, e.g. "2025" or "November 2026"
 	Songs     int    // how many songs, 1 to MaxSongs
 	Name      string // "Your Top Songs <period>" when empty
+	// The songs of the preview, by ID, in order: when given, the playlist is made only if its
+	// songs are still those, so that it is the one the user saw.
+	Expect []string
 }
 
 // Entry is one of the top tracks, with the library's song for it.
@@ -85,7 +88,7 @@ type Service struct {
 	client *Client
 
 	mu     sync.Mutex
-	songs  []Song
+	cached *Library
 	loaded time.Time
 }
 
@@ -93,18 +96,19 @@ func NewService(client *Client) *Service {
 	return &Service{client: client}
 }
 
-// library returns the server's library, read again once it is older than libraryTTL.
+// library returns the server's library, indexed, read again once it is older than libraryTTL.
+// Requests arriving while it is read wait for it rather than reading it again.
 func (s *Service) library(ctx context.Context) (*Library, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.songs == nil || time.Since(s.loaded) > libraryTTL {
+	if s.cached == nil || time.Since(s.loaded) > libraryTTL {
 		songs, err := s.client.Library(ctx)
 		if err != nil {
 			return nil, err
 		}
-		s.songs, s.loaded = songs, time.Now()
+		s.cached, s.loaded = NewLibrary(songs), time.Now()
 	}
-	return NewLibrary(s.songs), nil
+	return s.cached, nil
 }
 
 // existing returns the ID of the user's playlist with that name, or "" when there is none.
@@ -148,49 +152,56 @@ func (s *Service) Plan(ctx context.Context, store Store, req Request) (*Plan, er
 	}
 	plan := &Plan{Name: name, Asked: req.Songs, Songs: []Entry{}, Skipped: []Entry{}}
 
-	// Twice as many top tracks as songs, to fill the places of tracks the library doesn't have.
-	top, err := store.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 2 * req.Songs, Timeframe: req.Timeframe})
-	if err != nil {
-		return nil, fmt.Errorf("Plan: %w", err)
-	}
-	var albumIDs []int32
-	for _, it := range top.Items {
-		if !slices.Contains(albumIDs, it.Item.AlbumID) {
-			albumIDs = append(albumIDs, it.Item.AlbumID)
-		}
-	}
-	albums, err := store.GetAlbumTitles(ctx, albumIDs)
-	if err != nil {
-		return nil, fmt.Errorf("Plan: %w", err)
-	}
 	lib, err := s.library(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("Plan: %w", err)
 	}
 
+	// The top tracks, page by page, until the playlist is full or the top tracks run out: twice
+	// as many per page as songs asked for, as some may not be in the library.
 	used := make(map[string]bool)
-	for _, it := range top.Items {
-		if len(plan.Songs) == req.Songs {
+	for page := 1; len(plan.Songs) < req.Songs; page++ {
+		top, err := store.GetTopTracksPaginated(ctx, db.GetItemsOpts{Page: page, Limit: 2 * req.Songs, Timeframe: req.Timeframe})
+		if err != nil {
+			return nil, fmt.Errorf("Plan: %w", err)
+		}
+		var albumIDs []int32
+		for _, it := range top.Items {
+			if !slices.Contains(albumIDs, it.Item.AlbumID) {
+				albumIDs = append(albumIDs, it.Item.AlbumID)
+			}
+		}
+		albums, err := store.GetAlbumTitles(ctx, albumIDs)
+		if err != nil {
+			return nil, fmt.Errorf("Plan: %w", err)
+		}
+
+		for _, it := range top.Items {
+			if len(plan.Songs) == req.Songs {
+				break
+			}
+			t := it.Item
+			e := Entry{Rank: it.Rank, TrackID: t.ID, Title: t.Title, Album: albums[t.AlbumID], Listens: t.ListenCount, Artists: []string{}}
+			for _, a := range t.Artists {
+				e.Artists = append(e.Artists, a.Name)
+			}
+			song, rule := lib.Find(Track{Title: e.Title, Album: e.Album, Artists: e.Artists})
+			switch {
+			case song == nil:
+				e.Skipped = "not_found"
+				plan.Skipped = append(plan.Skipped, e)
+			case used[song.ID]:
+				e.Skipped = "same_song"
+				plan.Skipped = append(plan.Skipped, e)
+			default:
+				used[song.ID] = true
+				found := *song
+				e.Song, e.Rule = &found, rule
+				plan.Songs = append(plan.Songs, e)
+			}
+		}
+		if len(top.Items) == 0 || !top.HasNextPage {
 			break
-		}
-		t := it.Item
-		e := Entry{Rank: it.Rank, TrackID: t.ID, Title: t.Title, Album: albums[t.AlbumID], Listens: t.ListenCount, Artists: []string{}}
-		for _, a := range t.Artists {
-			e.Artists = append(e.Artists, a.Name)
-		}
-		song, rule := lib.Find(Track{Title: e.Title, Album: e.Album, Artists: e.Artists})
-		switch {
-		case song == nil:
-			e.Skipped = "not_found"
-			plan.Skipped = append(plan.Skipped, e)
-		case used[song.ID]:
-			e.Skipped = "same_song"
-			plan.Skipped = append(plan.Skipped, e)
-		default:
-			used[song.ID] = true
-			found := *song
-			e.Song, e.Rule = &found, rule
-			plan.Songs = append(plan.Songs, e)
 		}
 	}
 
@@ -215,17 +226,21 @@ func (s *Service) Create(ctx context.Context, store Store, req Request) (*Result
 	for _, e := range plan.Songs {
 		ids = append(ids, e.Song.ID)
 	}
+	if req.Expect != nil && !slices.Equal(ids, req.Expect) {
+		return nil, invalid("Your top songs or your library changed since the preview: preview again.")
+	}
 
 	id := plan.playlistID
 	if id != "" {
 		err = s.client.ReplaceSongs(ctx, id, ids)
 	} else {
 		id, err = s.client.CreatePlaylist(ctx, plan.Name, ids)
+		if err == nil {
+			// Only a new playlist gets a comment: the user's own stays as they wrote it.
+			err = s.client.SetComment(ctx, id, fmt.Sprintf("Top songs of %s, from Koito", req.Period))
+		}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("Create: %w", err)
-	}
-	if err := s.client.SetComment(ctx, id, fmt.Sprintf("Top songs of %s, from Koito", req.Period)); err != nil {
 		return nil, fmt.Errorf("Create: %w", err)
 	}
 
@@ -234,7 +249,11 @@ func (s *Service) Create(ctx context.Context, store Store, req Request) (*Result
 		return nil, fmt.Errorf("Create: %w", err)
 	}
 	if !slices.Equal(got, ids) {
-		return nil, fmt.Errorf("Create: the playlist holds %d songs instead of the %d expected", len(got), len(ids))
+		msg := fmt.Sprintf("the playlist was saved, but it holds %d songs instead of %d", len(got), len(ids))
+		if len(got) == len(ids) {
+			msg = "the playlist was saved, but its songs aren't the expected ones, in the expected order"
+		}
+		return nil, &ServerError{Endpoint: "getPlaylist", Message: msg}
 	}
 	return &Result{Plan: *plan, PlaylistID: id}, nil
 }

@@ -1,7 +1,6 @@
 package playlist
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,11 +9,14 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/gabehf/koito/internal/utils"
 )
 
 // Client calls a Subsonic server with the authentication parameters Koito is configured with
-// (KOITO_SUBSONIC_URL and KOITO_SUBSONIC_PARAMS). Requests are sent as form posts, so that a long
-// list of songs isn't cut by limits on URL lengths.
+// (KOITO_SUBSONIC_URL and KOITO_SUBSONIC_PARAMS). Requests are plain GET requests, which every
+// Subsonic server accepts; songs are sent songsPerRequest at a time, so that URLs stay short
+// enough for reverse proxies.
 type Client struct {
 	baseURL   string
 	auth      url.Values
@@ -80,22 +82,37 @@ type songJSON struct {
 
 func (s songJSON) song() Song {
 	song := Song{ID: string(s.ID), Title: s.Title, Album: s.Album, Plays: s.PlayCount}
+	// A name from a list of artists.
 	add := func(n string) {
 		if n = strings.TrimSpace(n); n != "" {
 			song.Artists = append(song.Artists, n)
+			song.names = append(song.names, n)
 		}
+	}
+	// Artists given as one text: the text, and the names in it ("A & B", "A feat. B").
+	addText := func(n string) {
+		if n = strings.TrimSpace(n); n == "" {
+			return
+		}
+		add(n)
+		base, featured := utils.SplitFeaturing(n)
+		song.names = append(song.names, base)
+		song.names = append(song.names, utils.SplitCreditNames(base)...)
+		song.names = append(song.names, featured...)
 	}
 	for _, a := range s.Artists {
 		add(a.Name)
 	}
 	if len(s.Artists) == 0 {
-		add(s.Artist)
+		addText(s.Artist)
 	}
 	for _, a := range s.AlbumArtists {
 		add(a.Name)
 	}
-	add(s.AlbumArtist)
-	add(s.DisplayAlbumArtist)
+	if len(s.AlbumArtists) == 0 {
+		addText(s.AlbumArtist)
+		addText(s.DisplayAlbumArtist)
+	}
 	return song
 }
 
@@ -130,22 +147,20 @@ type subsonicResponse struct {
 }
 
 func (c *Client) call(ctx context.Context, endpoint string, params url.Values) (*subsonicResponse, error) {
-	form := url.Values{}
+	query := url.Values{}
 	for k, v := range c.auth {
-		form[k] = v
+		query[k] = v
 	}
-	form.Set("v", "1.16.1")
-	form.Set("c", "koito")
-	form.Set("f", "json")
+	query.Set("v", "1.16.1")
+	query.Set("c", "koito")
+	query.Set("f", "json")
 	for k, v := range params {
-		form[k] = v
+		query[k] = v
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/rest/"+endpoint,
-		bytes.NewBufferString(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/rest/"+endpoint+"?"+query.Encode(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", endpoint, err)
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", c.userAgent)
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -171,14 +186,22 @@ func (c *Client) call(ctx context.Context, endpoint string, params url.Values) (
 	return &body.Response, nil
 }
 
-// librarySongPage is the number of songs asked for at once.
-const librarySongPage = 500
+const (
+	// librarySongPage is the number of songs asked for at once; servers may send fewer.
+	librarySongPage = 500
+	// maxLibraryPages stops the reading of a server that would never send an empty page.
+	maxLibraryPages = 2000
+	// songsPerRequest is the most songs sent in one request.
+	songsPerRequest = 100
+)
 
 // Library returns every song of the library, through searches with an empty query, which
-// Navidrome answers with the whole library, page by page.
+// Navidrome answers with the whole library, page by page, until a page comes back empty.
 func (c *Client) Library(ctx context.Context) ([]Song, error) {
 	var songs []Song
-	for offset := 0; ; offset += librarySongPage {
+	var previousFirst flexibleID
+	offset := 0
+	for page := 0; page < maxLibraryPages; page++ {
 		r, err := c.call(ctx, "search3", url.Values{
 			"query":       {""},
 			"songCount":   {fmt.Sprint(librarySongPage)},
@@ -189,17 +212,41 @@ func (c *Client) Library(ctx context.Context) ([]Song, error) {
 		if err != nil {
 			return nil, fmt.Errorf("Library: %w", err)
 		}
-		var page []songJSON
+		var found []songJSON
 		if r.SearchResult3 != nil {
-			page = r.SearchResult3.Song
+			found = r.SearchResult3.Song
 		}
-		for _, s := range page {
-			songs = append(songs, s.song())
-		}
-		if len(page) < librarySongPage {
+		// An empty page is the end; the same page again means the server ignores the offset.
+		if len(found) == 0 || (page > 0 && found[0].ID == previousFirst) {
 			return songs, nil
 		}
+		previousFirst = found[0].ID
+		for _, s := range found {
+			songs = append(songs, s.song())
+		}
+		offset += len(found)
 	}
+	return nil, errors.New("Library: the server keeps sending songs")
+}
+
+// chunks splits ids into groups of songsPerRequest.
+func chunks(ids []string) [][]string {
+	var out [][]string
+	for len(ids) > songsPerRequest {
+		out = append(out, ids[:songsPerRequest])
+		ids = ids[songsPerRequest:]
+	}
+	return append(out, ids)
+}
+
+// addSongs adds songs at the end of a playlist, in order.
+func (c *Client) addSongs(ctx context.Context, id string, ids [][]string) error {
+	for _, chunk := range ids {
+		if _, err := c.call(ctx, "updatePlaylist", url.Values{"playlistId": {id}, "songIdToAdd": chunk}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // PlaylistInfo is a playlist of the server.
@@ -226,29 +273,44 @@ func (c *Client) Playlists(ctx context.Context) ([]PlaylistInfo, error) {
 
 // CreatePlaylist makes a playlist of the songs, in order, and returns its ID.
 func (c *Client) CreatePlaylist(ctx context.Context, name string, songIDs []string) (string, error) {
-	r, err := c.call(ctx, "createPlaylist", url.Values{"name": {name}, "songId": songIDs})
+	parts := chunks(songIDs)
+	r, err := c.call(ctx, "createPlaylist", url.Values{"name": {name}, "songId": parts[0]})
 	if err != nil {
 		return "", fmt.Errorf("CreatePlaylist: %w", err)
 	}
-	if r.Playlist != nil && r.Playlist.ID != "" {
-		return string(r.Playlist.ID), nil
+	id := ""
+	if r.Playlist != nil {
+		id = string(r.Playlist.ID)
 	}
-	// Servers before API 1.14 don't return the playlist: find it by its name.
-	lists, err := c.Playlists(ctx)
-	if err != nil {
-		return "", fmt.Errorf("CreatePlaylist: %w", err)
-	}
-	for _, p := range lists {
-		if p.Name == name && p.Owner == c.User() {
-			return p.ID, nil
+	if id == "" {
+		// Servers before API 1.14 don't return the playlist: find it by its name.
+		lists, err := c.Playlists(ctx)
+		if err != nil {
+			return "", fmt.Errorf("CreatePlaylist: %w", err)
+		}
+		for _, p := range lists {
+			if p.Name == name && (p.Owner == c.User() || p.Owner == "") {
+				id = p.ID
+			}
+		}
+		if id == "" {
+			return "", errors.New("CreatePlaylist: the new playlist can't be found")
 		}
 	}
-	return "", errors.New("CreatePlaylist: the new playlist can't be found")
+	if err := c.addSongs(ctx, id, parts[1:]); err != nil {
+		return "", fmt.Errorf("CreatePlaylist: %w", err)
+	}
+	return id, nil
 }
 
-// ReplaceSongs sets the songs of a playlist, in order.
+// ReplaceSongs sets the songs of a playlist, in order: createPlaylist with a playlist's ID
+// replaces its songs.
 func (c *Client) ReplaceSongs(ctx context.Context, id string, songIDs []string) error {
-	if _, err := c.call(ctx, "createPlaylist", url.Values{"playlistId": {id}, "songId": songIDs}); err != nil {
+	parts := chunks(songIDs)
+	if _, err := c.call(ctx, "createPlaylist", url.Values{"playlistId": {id}, "songId": parts[0]}); err != nil {
+		return fmt.Errorf("ReplaceSongs: %w", err)
+	}
+	if err := c.addSongs(ctx, id, parts[1:]); err != nil {
 		return fmt.Errorf("ReplaceSongs: %w", err)
 	}
 	return nil

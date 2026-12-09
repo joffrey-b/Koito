@@ -15,8 +15,8 @@ interface AppContextType {
   dateFormat: string;
   clockFormat: string;
   weekStart: string;
-  // Whether a Subsonic server is configured, to make playlists on.
-  subsonicEnabled: boolean;
+  // Whether playlists can be made on a Subsonic server.
+  playlistsEnabled: boolean;
   currentVersion: string;
   updateAvailable: boolean;
   firstActivity: Date | undefined;
@@ -46,7 +46,7 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
   const [dateFormat, setDateFormat] = useState<string>("");
   const [clockFormat, setClockFormat] = useState<string>("");
   const [weekStart, setWeekStart] = useState<string>("");
-  const [subsonicEnabled, setSubsonicEnabled] = useState<boolean>(false);
+  const [playlistsEnabled, setPlaylistsEnabled] = useState<boolean>(false);
 
   const setUsername = (value: string) => {
     if (!user) {
@@ -81,7 +81,7 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
       setDateFormat(cfg.date_format ?? "");
       setClockFormat(cfg.clock_format ?? "");
       setWeekStart(cfg.week_start ?? "");
-      setSubsonicEnabled(cfg.subsonic_enabled ?? false);
+      setPlaylistsEnabled(cfg.playlists_enabled ?? false);
     });
 
     fetch("/apis/web/v1/first-activity")
@@ -116,7 +116,7 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     dateFormat,
     clockFormat,
     weekStart,
-    subsonicEnabled,
+    playlistsEnabled,
     currentVersion,
     updateAvailable,
     firstActivity,

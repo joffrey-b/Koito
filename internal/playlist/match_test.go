@@ -67,4 +67,10 @@ func TestAlbumRoot(t *testing.T) {
 	}
 	// A title that is nothing but brackets is kept.
 	assert.Equal(t, "intro", albumRoot("(Intro)"))
+	// Other recordings and other volumes aren't editions.
+	assert.NotEqual(t, albumRoot("Greatest Hits - Vol. 1"), albumRoot("Greatest Hits - Vol. 2"))
+	assert.NotEqual(t, albumRoot("Dark Sun"), albumRoot("Dark Sun (Live)"))
+	assert.NotEqual(t, albumRoot("Greatest Hits (Vol. 1)"), albumRoot("Greatest Hits (Vol. 2)"))
+	assert.Equal(t, albumRoot("Dark Sun"), albumRoot("Dark Sun (Disc 2)"))
+	assert.Equal(t, albumRoot("Dark Sun"), albumRoot("Dark Sun - Single"))
 }

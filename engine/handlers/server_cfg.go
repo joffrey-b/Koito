@@ -12,11 +12,11 @@ type ServerConfig struct {
 	DateFormat   string `json:"date_format"`
 	ClockFormat  string `json:"clock_format"`
 	WeekStart    string `json:"week_start"`
-	// Whether a Subsonic server is configured, to make playlists on.
-	SubsonicEnabled bool `json:"subsonic_enabled"`
+	// Whether playlists can be made on the Subsonic server.
+	PlaylistsEnabled bool `json:"playlists_enabled"`
 }
 
-func GetCfgHandler() http.HandlerFunc {
+func GetCfgHandler(playlistsEnabled bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		utils.WriteJSON(w, http.StatusOK, ServerConfig{
 			DefaultTheme: cfg.DefaultTheme(),
@@ -24,7 +24,7 @@ func GetCfgHandler() http.HandlerFunc {
 			ClockFormat:  cfg.ClockFormat(),
 			WeekStart:    cfg.WeekStart(),
 
-			SubsonicEnabled: cfg.SubsonicEnabled(),
+			PlaylistsEnabled: playlistsEnabled,
 		})
 	}
 }

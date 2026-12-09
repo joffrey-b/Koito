@@ -51,7 +51,7 @@ func bindRoutes(
 		Get("/image/{image_id}/{filename}", handlers.ImageHandler(db))
 
 	r.Route("/apis/web/v1", func(r chi.Router) {
-		r.Get("/config", handlers.GetCfgHandler())
+		r.Get("/config", handlers.GetCfgHandler(playlists != nil))
 
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.Authenticate(db, middleware.AuthModeLoginGate))

@@ -16,12 +16,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeSubsonic is a Subsonic server with a library and playlists, answering form posts.
+// fakeSubsonic is a Subsonic server with a library and playlists.
 type fakeSubsonic struct {
 	mu        sync.Mutex
 	songs     []map[string]any
 	playlists []*fakePlaylist
 	searches  int
+	// pageCap is the most songs a search sends, however many are asked for; 0 for no cap.
+	pageCap int
+	// ignoreOffset sends the first page again and again.
+	ignoreOffset bool
+	// mostSongIDs is the most songs a request carried.
+	mostSongIDs int
+	// dropLast saves playlists without their last song.
+	dropLast bool
 }
 
 type fakePlaylist struct {
@@ -32,20 +40,28 @@ type fakePlaylist struct {
 func (f *fakeSubsonic) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if r.Method != http.MethodPost || r.ParseForm() != nil {
-		http.Error(w, "form posts only", http.StatusBadRequest)
+	if r.Method != http.MethodGet || r.ParseForm() != nil {
+		http.Error(w, "GET only", http.StatusBadRequest)
 		return
 	}
+	form := r.Form
 	reply := func(body map[string]any) {
 		body["status"] = "ok"
 		json.NewEncoder(w).Encode(map[string]any{"subsonic-response": body})
 	}
-	if r.PostForm.Get("u") != "koito" || r.PostForm.Get("t") != "token" || r.PostForm.Get("s") != "salt" || r.PostForm.Get("f") != "json" {
+	f.mostSongIDs = max(f.mostSongIDs, len(form["songId"]), len(form["songIdToAdd"]))
+	if form.Get("u") != "koito" || form.Get("t") != "token" || form.Get("s") != "salt" || form.Get("f") != "json" {
 		json.NewEncoder(w).Encode(map[string]any{"subsonic-response": map[string]any{
 			"status": "failed", "error": map[string]any{"code": 40, "message": "Wrong username or password"}}})
 		return
 	}
-	user := r.PostForm.Get("u")
+	user := form.Get("u")
+	save := func(ids []string) []string {
+		if f.dropLast && len(ids) > 0 {
+			return ids[:len(ids)-1]
+		}
+		return ids
+	}
 	find := func(id string) *fakePlaylist {
 		for _, p := range f.playlists {
 			if p.ID == id {
@@ -64,8 +80,14 @@ func (f *fakeSubsonic) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/rest/search3":
 		f.searches++
-		offset, _ := strconv.Atoi(r.PostForm.Get("songOffset"))
-		count, _ := strconv.Atoi(r.PostForm.Get("songCount"))
+		offset, _ := strconv.Atoi(form.Get("songOffset"))
+		count, _ := strconv.Atoi(form.Get("songCount"))
+		if f.pageCap > 0 {
+			count = min(count, f.pageCap)
+		}
+		if f.ignoreOffset {
+			offset = 0
+		}
 		end := min(offset+count, len(f.songs))
 		reply(map[string]any{"searchResult3": map[string]any{"song": f.songs[min(offset, end):end]}})
 	case "/rest/getPlaylists":
@@ -75,41 +97,46 @@ func (f *fakeSubsonic) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(map[string]any{"playlists": map[string]any{"playlist": list}})
 	case "/rest/createPlaylist":
-		if id := r.PostForm.Get("playlistId"); id != "" {
-			find(id).Songs = r.PostForm["songId"]
+		if id := form.Get("playlistId"); id != "" {
+			find(id).Songs = save(form["songId"])
 			reply(map[string]any{})
 			return
 		}
-		p := &fakePlaylist{ID: fmt.Sprintf("pl-%d", len(f.playlists)+1), Name: r.PostForm.Get("name"), Owner: user, Songs: r.PostForm["songId"]}
+		p := &fakePlaylist{ID: fmt.Sprintf("pl-%d", len(f.playlists)+1), Name: form.Get("name"), Owner: user, Songs: save(form["songId"])}
 		f.playlists = append(f.playlists, p)
 		reply(map[string]any{"playlist": map[string]any{"id": p.ID, "name": p.Name, "owner": p.Owner, "entry": entries(p)}})
 	case "/rest/updatePlaylist":
-		find(r.PostForm.Get("playlistId")).Comment = r.PostForm.Get("comment")
+		p := find(form.Get("playlistId"))
+		if c, ok := form["comment"]; ok {
+			p.Comment = c[0]
+		}
+		p.Songs = append(p.Songs, form["songIdToAdd"]...)
 		reply(map[string]any{})
 	case "/rest/getPlaylist":
-		p := find(r.PostForm.Get("id"))
+		p := find(form.Get("id"))
 		reply(map[string]any{"playlist": map[string]any{"id": p.ID, "name": p.Name, "owner": p.Owner, "entry": entries(p)}})
 	default:
 		http.NotFound(w, r)
 	}
 }
 
-// fakeStore returns its tracks as the top tracks, in order.
+// fakeStore returns its tracks as the top tracks, in order, page by page.
 type fakeStore struct {
 	tracks []*models.Track
 	albums map[int32]string
-	asked  int
+	asked  int // the size of the pages asked for
+	pages  int // the number of pages asked for
 }
 
 func (s *fakeStore) GetTopTracksPaginated(_ context.Context, opts db.GetItemsOpts) (*db.PaginatedResponse[db.RankedItem[*models.Track]], error) {
 	s.asked = opts.Limit
+	s.pages++
 	resp := &db.PaginatedResponse[db.RankedItem[*models.Track]]{}
-	for i, t := range s.tracks {
-		if i == opts.Limit {
-			break
-		}
-		resp.Items = append(resp.Items, db.RankedItem[*models.Track]{Item: t, Rank: int64(i + 1)})
+	start := (opts.Page - 1) * opts.Limit
+	for i := start; i < len(s.tracks) && i < start+opts.Limit; i++ {
+		resp.Items = append(resp.Items, db.RankedItem[*models.Track]{Item: s.tracks[i], Rank: int64(i + 1)})
 	}
+	resp.HasNextPage = start+opts.Limit < len(s.tracks)
 	return resp, nil
 }
 
@@ -195,6 +222,8 @@ func TestPlaylist(t *testing.T) {
 		assert.Equal(t, created.ID, res.PlaylistID)
 		assert.False(t, res.Replaces)
 
+		// The user writes their own comment; making the playlist again keeps it.
+		created.Comment = "My year"
 		year.Songs = 1
 		res, err = svc.Create(ctx, store, year)
 		require.NoError(t, err)
@@ -202,6 +231,29 @@ func TestPlaylist(t *testing.T) {
 		assert.Equal(t, []string{"s1"}, created.Songs)
 		assert.True(t, res.Replaces)
 		assert.Equal(t, created.ID, res.PlaylistID)
+		assert.Equal(t, "My year", created.Comment)
+	})
+
+	t.Run("only the previewed songs", func(t *testing.T) {
+		req := year
+		req.Songs = 2
+		req.Expect = []string{"s1", "s3"} // the preview had other songs
+		_, err := svc.Create(ctx, store, req)
+		assert.ErrorIs(t, err, ErrInvalid)
+		assert.Equal(t, []string{"s1"}, fake.playlists[1].Songs, "nothing changed")
+		req.Expect = []string{"s1", "s2"}
+		_, err = svc.Create(ctx, store, req)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"s1", "s2"}, fake.playlists[1].Songs)
+	})
+
+	t.Run("a saved playlist that differs", func(t *testing.T) {
+		fake.dropLast = true
+		defer func() { fake.dropLast = false }()
+		_, err := svc.Create(ctx, store, Request{Timeframe: db.Timeframe{Year: 2025}, Period: "2025", Songs: 3, Name: "Other"})
+		var server *ServerError
+		require.ErrorAs(t, err, &server)
+		assert.Equal(t, "the playlist was saved, but it holds 2 songs instead of 3", server.Message)
 	})
 
 	t.Run("refused", func(t *testing.T) {
@@ -218,6 +270,51 @@ func TestPlaylist(t *testing.T) {
 	})
 }
 
+func TestPlaylistBeyondTheFirstPage(t *testing.T) {
+	// The first three top tracks aren't in the library: with pages of two tracks (twice the one
+	// song asked for), the song is on the second page.
+	svc, _ := newTestService(t, []map[string]any{{"id": "s4", "title": "Four", "album": "A", "artist": "X"}})
+	store := &fakeStore{
+		tracks: []*models.Track{track(1, "One", 1, 9, "X"), track(2, "Two", 1, 8, "X"), track(3, "Three", 1, 7, "X"), track(4, "Four", 1, 6, "X")},
+		albums: map[int32]string{1: "A"},
+	}
+	plan, err := svc.Plan(context.Background(), store, Request{Period: "2025", Songs: 1})
+	require.NoError(t, err)
+	require.Len(t, plan.Songs, 1)
+	assert.Equal(t, "s4", plan.Songs[0].Song.ID)
+	assert.Len(t, plan.Skipped, 3)
+	assert.Equal(t, 2, store.asked)
+	assert.Equal(t, 2, store.pages)
+
+	// When the top tracks run out, the playlist is shorter.
+	plan, err = svc.Plan(context.Background(), store, Request{Period: "2025", Songs: 3})
+	require.NoError(t, err)
+	assert.Len(t, plan.Songs, 1)
+	assert.Equal(t, 3, plan.Asked)
+}
+
+func TestLongPlaylists(t *testing.T) {
+	var songs []map[string]any
+	var tracks []*models.Track
+	for i := 1; i <= 250; i++ {
+		songs = append(songs, map[string]any{"id": fmt.Sprintf("s%d", i), "title": fmt.Sprintf("Song %d", i), "album": "A", "artist": "X"})
+		tracks = append(tracks, track(int32(i), fmt.Sprintf("Song %d", i), 1, int64(1000-i), "X"))
+	}
+	svc, fake := newTestService(t, songs)
+	store := &fakeStore{tracks: tracks, albums: map[int32]string{1: "A"}}
+	req := Request{Period: "2025", Songs: 250}
+	for i := 0; i < 2; i++ { // made, then replaced
+		res, err := svc.Create(context.Background(), store, req)
+		require.NoError(t, err)
+		require.Len(t, fake.playlists, 2)
+		require.Len(t, fake.playlists[1].Songs, 250)
+		assert.Equal(t, "s1", fake.playlists[1].Songs[0])
+		assert.Equal(t, "s250", fake.playlists[1].Songs[249], "in order")
+		assert.Equal(t, i == 1, res.Replaces)
+	}
+	assert.Equal(t, songsPerRequest, fake.mostSongIDs, "at most 100 songs per request")
+}
+
 func TestLibraryPages(t *testing.T) {
 	var songs []map[string]any
 	for i := 0; i < 2*librarySongPage+1; i++ {
@@ -228,7 +325,45 @@ func TestLibraryPages(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, len(songs))
 	assert.Equal(t, "1000", got[1000].ID, "numeric IDs are read as text")
-	assert.Equal(t, 3, fake.searches)
+	assert.Equal(t, 4, fake.searches, "until an empty page")
+
+	// A server sending fewer songs than asked for is read to the end.
+	fake.searches, fake.pageCap = 0, 100
+	got, err = svc.client.Library(context.Background())
+	require.NoError(t, err)
+	assert.Len(t, got, len(songs))
+	assert.Equal(t, 12, fake.searches)
+
+	// A server ignoring the offset isn't read forever.
+	fake.searches, fake.pageCap, fake.ignoreOffset = 0, 0, true
+	got, err = svc.client.Library(context.Background())
+	require.NoError(t, err)
+	assert.Len(t, got, librarySongPage)
+	assert.Equal(t, 2, fake.searches)
+}
+
+func TestArtistsAsOneText(t *testing.T) {
+	svc, _ := newTestService(t, []map[string]any{
+		{"id": "s1", "title": "Duet", "album": "A", "artist": "Artist A & Artist B"},
+		{"id": "s2", "title": "Guest", "album": "A", "artist": "Artist C feat. Artist D"},
+	})
+	lib, err := svc.library(context.Background())
+	require.NoError(t, err)
+	for _, c := range []struct {
+		track Track
+		id    string
+	}{
+		{Track{"Duet", "A", []string{"Artist A", "Artist B"}}, "s1"},
+		{Track{"Duet", "A", []string{"Artist B"}}, "s1"},
+		{Track{"Duet", "A", []string{"Artist A & Artist B"}}, "s1"},
+		{Track{"Guest", "A", []string{"Artist C"}}, "s2"},
+	} {
+		song, _ := lib.Find(c.track)
+		require.NotNil(t, song, c.track.Artists)
+		assert.Equal(t, c.id, song.ID)
+	}
+	song, _ := lib.Find(Track{"Duet", "A", []string{"Artist E"}})
+	assert.Nil(t, song)
 }
 
 func TestWrongCredentials(t *testing.T) {

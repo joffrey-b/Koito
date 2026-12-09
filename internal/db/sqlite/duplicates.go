@@ -139,10 +139,11 @@ func (s *Sqlite) GetListenedTracks(ctx context.Context) ([]db.ListenedTrack, err
 	return tracks, nil
 }
 
-// GetQuickRepeats returns the dated listens of the same track as the listen just before them,
-// less than maxGap seconds later, oldest first. Listens are ordered by time, then by track ID.
-// Undated listens are left out: their gaps mean nothing (see db.UndatedListenCutoff).
-func (s *Sqlite) GetQuickRepeats(ctx context.Context, maxGap int64) ([]db.QuickRepeat, error) {
+// GetQuickRepeats returns the first limit dated listens of the same track as the listen just
+// before them, less than maxGap seconds later, oldest first, and how many there are in all.
+// Listens are ordered by time, then by track ID. Undated listens are left out: their gaps mean
+// nothing (see db.UndatedListenCutoff).
+func (s *Sqlite) GetQuickRepeats(ctx context.Context, maxGap int64, limit int) ([]db.QuickRepeat, int, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT track_id, listened_at, gap
 		FROM (
@@ -157,21 +158,26 @@ func (s *Sqlite) GetQuickRepeats(ctx context.Context, maxGap int64) ([]db.QuickR
 		ORDER BY listened_at, track_id`,
 		db.UndatedListenCutoff, maxGap)
 	if err != nil {
-		return nil, fmt.Errorf("GetQuickRepeats: %w", err)
+		return nil, 0, fmt.Errorf("GetQuickRepeats: %w", err)
 	}
 	var repeats []db.QuickRepeat
+	total := 0
 	for rows.Next() {
+		total++
+		if len(repeats) >= limit {
+			continue
+		}
 		var r db.QuickRepeat
 		if err := rows.Scan(&r.TrackID, &r.ListenedAt, &r.Gap); err != nil {
 			rows.Close()
-			return nil, fmt.Errorf("GetQuickRepeats: scan: %w", err)
+			return nil, 0, fmt.Errorf("GetQuickRepeats: scan: %w", err)
 		}
 		repeats = append(repeats, r)
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
-		return nil, fmt.Errorf("GetQuickRepeats: %w", err)
+		return nil, 0, fmt.Errorf("GetQuickRepeats: %w", err)
 	}
 
 	// Titles and artists, once per track.
@@ -187,11 +193,11 @@ func (s *Sqlite) GetQuickRepeats(ctx context.Context, maxGap int64) ([]db.QuickR
 			err := s.db.QueryRowContext(ctx,
 				`SELECT title FROM tracks_with_title WHERE id = ?`, r.TrackID).Scan(&in.title)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return nil, fmt.Errorf("GetQuickRepeats: title: %w", err)
+				return nil, 0, fmt.Errorf("GetQuickRepeats: title: %w", err)
 			}
 			artists, err := s.artistsForTrack(ctx, r.TrackID)
 			if err != nil {
-				return nil, fmt.Errorf("GetQuickRepeats: artists: %w", err)
+				return nil, 0, fmt.Errorf("GetQuickRepeats: artists: %w", err)
 			}
 			for _, a := range artists {
 				in.artists = append(in.artists, a.Name)
@@ -200,5 +206,5 @@ func (s *Sqlite) GetQuickRepeats(ctx context.Context, maxGap int64) ([]db.QuickR
 		}
 		repeats[i].Title, repeats[i].Artists = in.title, in.artists
 	}
-	return repeats, nil
+	return repeats, total, nil
 }

@@ -49,7 +49,7 @@ func DuplicatesHandler(store db.DuplicateStore) http.HandlerFunc {
 			fail(err)
 			return
 		}
-		repeats, err := store.GetQuickRepeats(ctx, quickRepeatGap)
+		repeats, total, err := store.GetQuickRepeats(ctx, quickRepeatGap, maxQuickRepeats)
 		if err != nil {
 			fail(err)
 			return
@@ -58,10 +58,7 @@ func DuplicatesHandler(store db.DuplicateStore) http.HandlerFunc {
 		resp := DuplicatesResponse{
 			Duplicates:   catalog.FindDuplicates(artists, albums, tracks),
 			Repeats:      repeats,
-			RepeatsTotal: len(repeats),
-		}
-		if len(resp.Repeats) > maxQuickRepeats {
-			resp.Repeats = resp.Repeats[:maxQuickRepeats]
+			RepeatsTotal: total,
 		}
 		if resp.Repeats == nil {
 			resp.Repeats = []db.QuickRepeat{}

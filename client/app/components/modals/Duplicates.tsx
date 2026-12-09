@@ -45,7 +45,7 @@ const EXPLANATIONS: Record<Section, string> = {
   albums:
     "Albums with the same title by the same main artist, compared the same way. Other editions, such as deluxe or live ones, have other titles and aren't listed.",
   tracks:
-    "Songs with the same title on the same album by the same main artist, compared the same way, with or without a featured-artist credit, when the featured artists agree. Merge duplicate albums first: their songs may then be merged with them.",
+    "Songs with the same title on albums with the same title by the same main artist, compared the same way, with or without a featured-artist credit, when the featured artists agree. Merge duplicate albums first: their songs then sit on the same album.",
   repeats:
     "The same song logged again less than 10 seconds after itself: most likely one play counted twice. Deleting removes that second listen.",
 };
@@ -94,6 +94,13 @@ export default function Duplicates({ onNavigate }: Props) {
   // The entry to keep in each group, when another than the suggested one was picked.
   const [keep, setKeep] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  // The repeat whose Delete button was clicked once and asks to be clicked again.
+  const [confirming, setConfirming] = useState<string | null>(null);
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = setTimeout(() => setConfirming(null), 3000);
+    return () => clearTimeout(timer);
+  }, [confirming]);
   const [actionError, setActionError] = useState<Record<string, string>>({});
 
   const load = useCallback(() => {
@@ -258,7 +265,10 @@ export default function Duplicates({ onNavigate }: Props) {
                   </label>
                 ))}
                 <div className="flex flex-wrap items-center gap-2">
+                  {/* Keyed by the entry to keep, so that picking another one while the
+                      button asks for confirmation starts over, naming the new one. */}
                   <AsyncButton
+                    key={keepId}
                     confirm
                     loading={busy === key}
                     disabled={busy !== null && busy !== key}
@@ -335,11 +345,24 @@ export default function Duplicates({ onNavigate }: Props) {
                   )}
                 </div>
                 <button
-                  className="text-sm whitespace-nowrap hover:underline disabled:opacity-50"
+                  className={`text-sm whitespace-nowrap hover:underline disabled:opacity-50 ${
+                    confirming === key ? "text-(--color-error)" : ""
+                  }`}
                   disabled={busy !== null}
-                  onClick={() => deleteRepeats([r], key)}
+                  onClick={() => {
+                    if (confirming !== key) {
+                      setConfirming(key);
+                      return;
+                    }
+                    setConfirming(null);
+                    deleteRepeats([r], key);
+                  }}
                 >
-                  {busy === key ? "Deleting…" : "Delete"}
+                  {busy === key
+                    ? "Deleting…"
+                    : confirming === key
+                      ? "Are you sure?"
+                      : "Delete"}
                 </button>
               </li>
             );
@@ -372,7 +395,7 @@ export default function Duplicates({ onNavigate }: Props) {
       <p className="text-sm text-(--color-fg-secondary)">
         {EXPLANATIONS[section]}
         {section !== "repeats" &&
-          " The suggested entry to keep comes first: the one crediting the featured artists for songs, otherwise the most played. Merging moves every listen to the entry you keep, which keeps the other names too, so that new listens under them go to it. It can't be undone."}
+          " The suggested entry to keep comes first: for songs, the one with the most featured artists, credited in its title if possible; otherwise the most played. Merging moves every listen to the entry you keep, which keeps the other names too, so that new listens under them go to it. It can't be undone."}
       </p>
       {anyDismissed && (
         <label className="flex items-center gap-2 text-sm">

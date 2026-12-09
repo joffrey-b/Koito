@@ -129,7 +129,7 @@ type DuplicateStore interface {
 	GetListenedArtists(ctx context.Context) ([]ListenedArtist, error)
 	GetListenedAlbums(ctx context.Context) ([]ListenedAlbum, error)
 	GetListenedTracks(ctx context.Context) ([]ListenedTrack, error)
-	GetQuickRepeats(ctx context.Context, maxGap int64) ([]QuickRepeat, error)
+	GetQuickRepeats(ctx context.Context, maxGap int64, limit int) ([]QuickRepeat, int, error)
 }
 
 type DB interface {

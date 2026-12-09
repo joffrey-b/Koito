@@ -35,6 +35,12 @@ func TestFindDuplicateArtists(t *testing.T) {
 		{ID: 8, Name: "ずっと真夜中でいいのに。", Listens: 2},
 		{ID: 9, Name: "ずっと真夜中でいいのに。 ", Listens: 1},
 		{ID: 10, Name: "ヨルシカ", Listens: 2},
+		// Letters of their own aren't accents: these are different names.
+		{ID: 11, Name: "MØ", Listens: 4},
+		{ID: 12, Name: "M", Listens: 4},
+		// Names without letters or digits compare as they are.
+		{ID: 13, Name: "!!!", Listens: 1},
+		{ID: 14, Name: "???", Listens: 1},
 	}, nil, nil)
 	// The most played first in each group, the groups with the most listens first. "&" and "and"
 	// differ; names without Latin letters compare without case and extra spaces only.
@@ -50,6 +56,9 @@ func TestFindDuplicateAlbums(t *testing.T) {
 		{ID: 3, Title: "Sleepwalking", Artist: "Someone Else", Listens: 7},
 		{ID: 4, Title: "Sleepwalking (Deluxe Edition)", Artist: "YAGKI", Listens: 5},
 		{ID: 5, Title: "Sleepwalking - Single", Artist: "YAGKI", Listens: 5},
+		// Titles in other scripts keep their letters.
+		{ID: 6, Title: "東京 2", Artist: "YAGKI", Listens: 1},
+		{ID: 7, Title: "大阪 2", Artist: "YAGKI", Listens: 1},
 	}, nil)
 	// Another artist's album and other editions stay apart.
 	assert.Equal(t, [][]int32{{1, 2}}, ids(d.Albums))
@@ -80,6 +89,14 @@ func TestFindDuplicateTracks(t *testing.T) {
 		track(10, "Duo (Ft. A)", []string{"X"}, "Duo", 5),
 		track(11, "Duo (Ft. B)", []string{"X"}, "Duo", 5),
 		track(12, "Duo", []string{"X"}, "Duo", 5),
+		// The same with the featured artists credited as artists, the bare version the most played:
+		// the featured versions stay apart, and the bare one is left out.
+		track(13, "Trio", []string{"Y"}, "Trio", 20),
+		track(14, "Trio", []string{"Y", "Marie-Mai"}, "Trio", 9),
+		track(15, "Trio", []string{"Y", "Natasha Bedingfield"}, "Trio", 8),
+		// Featured artists compare without accents.
+		track(16, "Song (Ft. Beyonce)", []string{"Z"}, "Album", 1),
+		track(17, "Song", []string{"Z", "Beyoncé"}, "Album", 6),
 	})
-	assert.Equal(t, [][]int32{{2, 1}, {8, 9}}, ids(d.Tracks), "the credited title is suggested first")
+	assert.Equal(t, [][]int32{{2, 1}, {8, 9}, {16, 17}}, ids(d.Tracks), "the credited title is suggested first")
 }

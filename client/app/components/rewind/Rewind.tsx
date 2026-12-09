@@ -6,7 +6,6 @@ import RewindMonths from "./RewindMonths";
 import ShareRewindModal from "./ShareRewindModal";
 import PlaylistModal from "./PlaylistModal";
 import { periodLabel } from "./rewindData";
-import { useAppContext } from "~/providers/AppProvider";
 import RewindStory from "./story/RewindStory";
 import { useCallback, useEffect, useState } from "react";
 import { ListMusic, Play, Share2 } from "lucide-react";
@@ -34,7 +33,6 @@ export default function Rewind(props: Props) {
   const [shareOpen, setShareOpen] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
   const [playlistOpen, setPlaylistOpen] = useState(false);
-  const { user, playlistsEnabled } = useAppContext();
   const closeStory = useCallback(() => setStoryOpen(false), []);
   const shareFromStory = useCallback(() => {
     setStoryOpen(false);
@@ -115,9 +113,8 @@ export default function Rewind(props: Props) {
             <Share2 size={16} />
             Share
           </button>
-          {/* Logged out, the button shows only when playlists can be made: it then explains
-              that logging in is needed. Logged in, it also explains how to set them up. */}
-          {props.period && (user || playlistsEnabled) && (
+          {/* Always shown: when playlists can't be made yet, the window says what's needed. */}
+          {props.period && (
             <button
               type="button"
               onClick={() => setPlaylistOpen(true)}

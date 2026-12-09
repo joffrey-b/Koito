@@ -43,6 +43,71 @@ function ruleNote(e: PlaylistEntry) {
   }
 }
 
+// What is still needed to make playlists: the Subsonic settings, a login, or both, as steps.
+function SetupSteps({
+  period,
+  setUp,
+  logIn,
+}: {
+  period: string;
+  setUp: boolean;
+  logIn: boolean;
+}) {
+  const steps: React.ReactNode[] = [];
+  if (setUp) {
+    steps.push(
+      <>
+        Give Koito your Subsonic server: set <code>KOITO_SUBSONIC_URL</code> and{" "}
+        <code>KOITO_SUBSONIC_PARAMS</code> (the settings Koito also fetches
+        images with) in its configuration, such as your docker compose file,
+        then restart Koito.{" "}
+        <a
+          href={SETUP_DOCS}
+          target="_blank"
+          rel="noreferrer"
+          className="underline"
+        >
+          How to set them
+        </a>
+      </>,
+    );
+  }
+  if (logIn) {
+    steps.push(
+      <>
+        Log in, as a playlist is written to that server: close this window, open
+        Koito's Settings from the menu (or press{" "}
+        <kbd className="px-1 text-sm rounded bg-(--color-bg-tertiary) text-(--color-fg) border border-[var(--color-fg)]">
+          \
+        </kbd>{" "}
+        on a keyboard), log in from the Account tab, then come back here.
+      </>,
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <p>
+        Koito can make a playlist of your top songs of {period} on your Subsonic
+        server, such as Navidrome.
+      </p>
+      {steps.length === 1 ? (
+        <p className="text-sm text-(--color-fg-secondary)">
+          To use it: {steps[0]}
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-(--color-fg-secondary)">To use it:</p>
+          <ol className="list-decimal pl-6 flex flex-col gap-2 text-sm text-(--color-fg-secondary)">
+            {steps.map((step, i) => (
+              <li key={i}>{step}</li>
+            ))}
+          </ol>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function PlaylistModal({
   open,
   setOpen,
@@ -107,41 +172,8 @@ export default function PlaylistModal({
   return (
     <Modal isOpen={open} onClose={() => setOpen(false)} maxW={640}>
       <SubHeader>Make a playlist</SubHeader>
-      {!user ? (
-        <div className="flex flex-col gap-3">
-          <p>
-            Koito can make a playlist of your top songs of {period} on your
-            Subsonic server, such as Navidrome.
-          </p>
-          <p className="text-sm text-(--color-fg-secondary)">
-            As it writes to that server, you need to be logged in. Close this
-            window, open the Settings (in the sidebar, or press{" "}
-            <kbd className="px-1 text-sm rounded bg-(--color-bg-tertiary) text-(--color-fg) border border-[var(--color-fg)]">
-              \
-            </kbd>
-            ), log in from the Account tab, then come back here.
-          </p>
-        </div>
-      ) : !playlistsEnabled ? (
-        <div className="flex flex-col gap-3">
-          <p>
-            Koito makes playlists on your Subsonic server, such as Navidrome,
-            with your top songs of {period}.
-          </p>
-          <p className="text-sm text-(--color-fg-secondary)">
-            To use it, set <code>KOITO_SUBSONIC_URL</code> and{" "}
-            <code>KOITO_SUBSONIC_PARAMS</code>, the settings Koito also fetches
-            images with, then restart Koito.{" "}
-            <a
-              href={SETUP_DOCS}
-              target="_blank"
-              rel="noreferrer"
-              className="underline"
-            >
-              How to set them
-            </a>
-          </p>
-        </div>
+      {!user || !playlistsEnabled ? (
+        <SetupSteps period={period} setUp={!playlistsEnabled} logIn={!user} />
       ) : (
         <div className="flex flex-col gap-4">
           <p className="text-sm text-(--color-fg-secondary)">

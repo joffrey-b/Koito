@@ -23,6 +23,9 @@ type TopItemProps<T> = {
   getLabel: (item: T) => string;
   // The unit to show time listened in; time is not shown when unset.
   timeUnit?: TimeUnit;
+  // A word about an item, e.g. an artist's favourite song, shown after its plays; top tells
+  // whether the item is the first one, shown larger, with room for more words.
+  getNote?: (item: T, top: boolean) => string | undefined;
 };
 
 export function RewindTopItem<
@@ -31,7 +34,7 @@ export function RewindTopItem<
     listen_count: number;
     time_listened: number;
   },
->({ title, imageSrc, items, getLabel, timeUnit }: TopItemProps<T>) {
+>({ title, imageSrc, items, getLabel, timeUnit, getNote }: TopItemProps<T>) {
   const [top, ...rest] = items;
 
   if (!top) return null;
@@ -62,6 +65,11 @@ export function RewindTopItem<
             <span className="text-(--color-fg-secondary) -mt-2 text-sm">
               {playsText(top.item.listen_count, top.item.time_listened, timeUnit)}
             </span>
+            {getNote?.(top.item, true) && (
+              <span className="text-(--color-fg-secondary) text-sm">
+                {getNote(top.item, true)}
+              </span>
+            )}
           </div>
         </div>
 
@@ -70,6 +78,7 @@ export function RewindTopItem<
             {getLabel(e.item)}
             <span className="text-(--color-fg-secondary)">
               {` - ${playsText(e.item.listen_count, e.item.time_listened, timeUnit)}`}
+              {getNote?.(e.item, false) && ` · ${getNote(e.item, false)}`}
             </span>
           </div>
         ))}

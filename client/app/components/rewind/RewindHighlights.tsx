@@ -10,6 +10,19 @@ import {
 } from "~/hooks/useTimeUnit";
 import Image from "../primitives/Image";
 import { favouriteTime, parseDay } from "./rewindData";
+import Tile from "./RewindTile";
+import {
+  climbTile,
+  comebackTile,
+  dropTile,
+  firstLastTile,
+  loyalTile,
+  milestoneTile,
+  onRepeatTile,
+  streakTile,
+  styleTile,
+  type DetailTileContext,
+} from "./RewindDetails";
 
 interface Props {
   stats: RewindStats;
@@ -28,23 +41,6 @@ function timeText(seconds: number, unit: TimeUnit) {
   return `${value} ${timeUnitLabel(unit, value)}`;
 }
 
-function Tile({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-1 p-4 rounded-(--border-radius) border border-(--color-bg-tertiary)">
-      <h5 className="uppercase text-sm text-(--color-fg-secondary)">
-        {label}
-      </h5>
-      {children}
-    </div>
-  );
-}
-
 export default function RewindHighlights({
   stats,
   timeUnit,
@@ -52,6 +48,12 @@ export default function RewindHighlights({
 }: Props) {
   const { dateFormat, clockFormat } = useAppContext();
   const tiles: React.ReactNode[] = [];
+  const details: DetailTileContext = {
+    stats,
+    dateFormat,
+    clockFormat,
+    previousLabel,
+  };
 
   // Favourite day of the week and hour of the day, by number of plays.
   const favourite = favouriteTime(stats.habits);
@@ -88,6 +90,8 @@ export default function RewindHighlights({
     );
   }
 
+  tiles.push(onRepeatTile(details), streakTile(details));
+
   // The most played artist first listened to in this period.
   const discovery = stats.best_discovery;
   if (discovery) {
@@ -112,6 +116,16 @@ export default function RewindHighlights({
       </Tile>,
     );
   }
+
+  tiles.push(
+    comebackTile(details),
+    climbTile(details),
+    dropTile(details),
+    loyalTile(details),
+    styleTile(details),
+    milestoneTile(details),
+    firstLastTile(details),
+  );
 
   // Change from the previous period: listening time when both periods have track durations,
   // plays otherwise.
@@ -138,7 +152,8 @@ export default function RewindHighlights({
     }
   }
 
-  if (tiles.length === 0) return null;
+  const shown = tiles.filter((tile) => tile !== null);
+  if (shown.length === 0) return null;
 
-  return <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">{tiles}</div>;
+  return <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">{shown}</div>;
 }

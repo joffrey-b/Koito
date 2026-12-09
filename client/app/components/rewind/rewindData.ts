@@ -1,6 +1,80 @@
-import type { ListeningHabits } from "api/api";
+import type { ListeningHabits, RewindStats, Track } from "api/api";
 
-// Helpers shared by the Rewind card and its shareable image, so both show the same things.
+// Helpers shared by the Rewind card, its story and its shareable image, so all show the same
+// things.
+
+const numberFormatter = new Intl.NumberFormat();
+
+// "year" for a yearly Rewind, which has months, "month" otherwise.
+export function periodNoun(stats: RewindStats): "year" | "month" {
+  return stats.months ? "year" : "month";
+}
+
+// The names of a track's artists: "A, B".
+export function artistNames(track: Track): string {
+  return track.artists?.map((a) => a.name).join(", ") ?? "";
+}
+
+// 1st, 2nd, 3rd, 4th… 11th, 12th, 13th… 21st.
+export function ordinal(n: number): string {
+  const formatted = numberFormatter.format(n);
+  const lastTwo = n % 100;
+  if (lastTwo >= 11 && lastTwo <= 13) return `${formatted}th`;
+  switch (n % 10) {
+    case 1:
+      return `${formatted}st`;
+    case 2:
+      return `${formatted}nd`;
+    case 3:
+      return `${formatted}rd`;
+    default:
+      return `${formatted}th`;
+  }
+}
+
+// Whether the most plays of a track in one day are those of the plays in a row (the same track,
+// on the same day), so both are told together.
+export function repeatSameDay(stats: RewindStats): boolean {
+  const { on_repeat, track_day } = stats;
+  return (
+    !!on_repeat &&
+    !!track_day &&
+    on_repeat.track.id === track_day.track.id &&
+    on_repeat.date === track_day.date
+  );
+}
+
+// How much of the listening went to the top artists: the share of plays crediting at least one
+// of them, and what that says about the listener. null when every artist is a top artist, as the
+// share would always be 100%.
+export function topArtistsShare(
+  stats: RewindStats,
+): { percent: number; label: string; text: string } | null {
+  if (stats.plays <= 0 || stats.unique_artists <= stats.top_artists.length) {
+    return null;
+  }
+  const percent = Math.round((stats.top_artists_plays / stats.plays) * 100);
+  const top = `your top ${stats.top_artists.length} artists`;
+  if (percent >= 50) {
+    return {
+      percent,
+      label: "Loyal listener",
+      text: `You stick with ${top}`,
+    };
+  }
+  if (percent < 25) {
+    return {
+      percent,
+      label: "Explorer",
+      text: `You spread your listening well beyond ${top}`,
+    };
+  }
+  return {
+    percent,
+    label: "Balanced listener",
+    text: `You split your time between ${top} and the rest`,
+  };
+}
 
 // Parses YYYY-MM-DD as a local calendar date; null for anything else, including impossible dates.
 export function parseDay(date: string): Date | null {

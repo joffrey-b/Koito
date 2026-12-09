@@ -48,6 +48,18 @@ export default function Rewind(props: Props) {
     return <p>Not enough data exists to create a Rewind for this period :(</p>;
   }
 
+  // Each top artist's most played song in the period.
+  const favourites = new Map(
+    (props.stats.favourite_tracks ?? []).map((f) => [f.artist_id, f.track]),
+  );
+  const favouriteNote = (artist: { id: number }, top: boolean) => {
+    const track = favourites.get(artist.id);
+    if (!track) return undefined;
+    if (!top) return `favourite: ${track.title}`;
+    const plays = `${count(track.listen_count)} play${track.listen_count === 1 ? "" : "s"}`;
+    return `Favourite song: ${track.title} (${plays})`;
+  };
+
   // Time in the top lists follows the same unit as the time listened below.
   const topItemTimeUnit = props.includeTime ? timeUnit : undefined;
   const timeListened = formatTimeListened(
@@ -119,6 +131,7 @@ export default function Rewind(props: Props) {
         items={props.stats.top_artists}
         getLabel={(a) => a.name}
         timeUnit={topItemTimeUnit}
+        getNote={favouriteNote}
       />
 
       <RewindTopItem

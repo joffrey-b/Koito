@@ -514,6 +514,43 @@ type RewindStats = {
     seconds: number;
     top_artist?: Artist;
   }[];
+  // More facts; absent when there is nothing to show. Dates are YYYY-MM-DD, times Unix seconds.
+  // An artist's listen_count and time_listened are for the period; tracks come without counts.
+  on_repeat?: TrackPlays; // the most plays of a track in a row
+  track_day?: TrackPlays; // the most plays of a track in one day
+  streak?: Streak; // the longest run of days with music
+  artist_streak?: Streak & { artist: Artist }; // the longest run of days with one artist
+  biggest_climb?: RankChange; // since the month or year before
+  biggest_drop?: RankChange; // since the month or year before; rank 0 when not played
+  loyal?: { artist: Artist; years: number; rank: number }[]; // yearly Rewinds only
+  comeback?: { artist: Artist; last_before: number; back_on: number };
+  first_listen?: ListenMoment;
+  last_listen?: ListenMoment;
+  milestone?: ListenMoment & { number: number }; // counting every listen ever
+  top_artists_plays: number; // plays crediting at least one of top_artists
+  favourite_tracks?: { artist_id: number; track: Track }[]; // listen_count is for the period
+};
+type TrackPlays = {
+  track: Track;
+  plays: number;
+  date: string; // the day of the first of these plays
+};
+type Streak = {
+  days: number;
+  from: string;
+  to: string;
+  every_day?: boolean; // every day of the period so far
+};
+type RankChange = {
+  artist: Artist;
+  rank: number;
+  previous_rank: number;
+  previous_plays: number;
+};
+type ListenMoment = {
+  track: Track;
+  time: number;
+  date: string;
 };
 
 export type {
@@ -538,6 +575,10 @@ export type {
   NowPlaying,
   Stats,
   RewindStats,
+  TrackPlays,
+  Streak,
+  RankChange,
+  ListenMoment,
   ImageList,
   MissingImageItem,
   MissingImagesResponse,

@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import type { RewindStats } from "api/api";
-import { useCountUp } from "~/hooks/useCountUp";
 import {
   formatTimeListened,
   timeUnitLabel,
@@ -13,13 +12,35 @@ import {
   WEEKDAY_LONG,
   WEEKDAY_SHORT,
 } from "~/utils/clock";
-import Image from "../../primitives/Image";
 import {
   favouriteTime,
   measureMonths,
   MONTHS,
   parseDay,
 } from "../rewindData";
+import {
+  Big,
+  count,
+  CountUp,
+  keepTap,
+  Label,
+  listNames,
+  plays,
+  Sub,
+  timeText,
+  TopItemSlide,
+} from "./slideParts";
+import {
+  climbersSlide,
+  comebackSlide,
+  firstListenSlide,
+  lastListenSlide,
+  loyalSlide,
+  milestoneSlide,
+  onRepeatSlide,
+  streakSlide,
+  styleSlide,
+} from "./detailSlides";
 
 // The slides of the Rewind story. A slide is only included when there is something to show.
 
@@ -45,88 +66,6 @@ export interface SlideContext {
   onShare: () => void;
   onReplay: () => void;
   onClose: () => void;
-}
-
-const numberFormatter = new Intl.NumberFormat();
-const count = (n: number) => numberFormatter.format(Math.round(n));
-const plays = (n: number) => `${count(n)} play${n === 1 ? "" : "s"}`;
-
-function timeText(minutes: number, unit: TimeUnit) {
-  const value = formatTimeListened(minutes, unit);
-  return `${value} ${timeUnitLabel(unit, value)}`;
-}
-
-// A list of names: "A", "A and B", "A, B and C".
-function listNames(names: string[]) {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
-function CountUp({
-  value,
-  format,
-}: {
-  value: number;
-  format: (v: number) => string;
-}) {
-  return <>{format(useCountUp(value))}</>;
-}
-
-// Stops taps on buttons from also moving the story.
-const keepTap = {
-  onPointerDown: (e: React.PointerEvent) => e.stopPropagation(),
-  onPointerUp: (e: React.PointerEvent) => e.stopPropagation(),
-};
-
-function Label({ children }: { children: ReactNode }) {
-  return (
-    <p className="uppercase tracking-wide text-sm text-(--color-fg-secondary)">
-      {children}
-    </p>
-  );
-}
-
-function Big({ children }: { children: ReactNode }) {
-  return (
-    <p className="header-font font-semibold text-5xl leading-tight wrap-anywhere">
-      {children}
-    </p>
-  );
-}
-
-function Sub({ children }: { children: ReactNode }) {
-  return <p className="text-lg text-(--color-fg-secondary)">{children}</p>;
-}
-
-function TopItemSlide({
-  label,
-  image,
-  title,
-  byline,
-  detail,
-  then,
-}: {
-  label: string;
-  image?: string;
-  title: string;
-  byline?: string;
-  detail: string;
-  then?: string;
-}) {
-  return (
-    <>
-      <Label>{label}</Label>
-      <div className="my-2">
-        <Image size={260} src={image ?? ""} alt={title} />
-      </div>
-      <Big>{title}</Big>
-      {byline && <Sub>{byline}</Sub>}
-      <Sub>{detail}</Sub>
-      {then && (
-        <p className="text-sm text-(--color-fg-secondary) mt-3">{then}</p>
-      )}
-    </>
-  );
 }
 
 export function buildSlides(c: SlideContext): Slide[] {
@@ -176,8 +115,15 @@ export function buildSlides(c: SlideContext): Slide[] {
     ),
   });
 
+  // Adds a slide, unless there is nothing to show.
+  const add = (slide: Slide | null) => {
+    if (slide) slides.push(slide);
+  };
+  add(firstListenSlide(c));
+
   const artists = stats.top_artists;
   const artist = artists[0]?.item;
+  const favouriteSong = stats.favourite_tracks?.find((f) => f.artist_id === artist?.id);
   if (artist) {
     slides.push({
       key: "artist",
@@ -193,6 +139,7 @@ export function buildSlides(c: SlideContext): Slide[] {
               ? `${plays(artist.listen_count)} · ${timeText(Math.floor(artist.time_listened / 60), c.timeUnit)}`
               : plays(artist.listen_count)
           }
+          note={favouriteSong ? `Favourite song: ${favouriteSong.track.title}` : undefined}
           then={
             artists.length > 1
               ? `Then ${listNames(artists.slice(1).map((a) => a.item.name))}`
@@ -238,6 +185,7 @@ export function buildSlides(c: SlideContext): Slide[] {
       ),
     });
   }
+  add(onRepeatSlide(c));
 
   const favourite = favouriteTime(stats.habits);
   if (favourite && stats.habits) {
@@ -305,6 +253,7 @@ export function buildSlides(c: SlideContext): Slide[] {
       ),
     });
   }
+  add(streakSlide(c));
 
   const discovery = stats.best_discovery;
   if (discovery) {
@@ -327,6 +276,10 @@ export function buildSlides(c: SlideContext): Slide[] {
       ),
     });
   }
+  add(comebackSlide(c));
+  add(climbersSlide(c));
+  add(loyalSlide(c));
+  add(styleSlide(c));
 
   if (stats.months) {
     const months = stats.months;
@@ -408,6 +361,9 @@ export function buildSlides(c: SlideContext): Slide[] {
       });
     }
   }
+
+  add(milestoneSlide(c));
+  add(lastListenSlide(c));
 
   slides.push({
     key: "outro",

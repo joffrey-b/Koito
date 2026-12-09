@@ -125,6 +125,13 @@ type ExportStore interface {
 	GetExportPage(ctx context.Context, opts GetExportPageOpts) ([]*ExportItem, error)
 }
 
+type DuplicateStore interface {
+	GetListenedArtists(ctx context.Context) ([]ListenedArtist, error)
+	GetListenedAlbums(ctx context.Context) ([]ListenedAlbum, error)
+	GetListenedTracks(ctx context.Context) ([]ListenedTrack, error)
+	GetQuickRepeats(ctx context.Context, maxGap int64) ([]QuickRepeat, error)
+}
+
 type DB interface {
 	ArtistStore
 	AlbumStore
@@ -133,6 +140,7 @@ type DB interface {
 	UserStore
 	ImageStore
 	ExportStore
+	DuplicateStore
 	Ping(ctx context.Context) error
 	Close(ctx context.Context)
 	PurgeAllData(ctx context.Context) error

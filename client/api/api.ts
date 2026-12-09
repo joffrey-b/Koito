@@ -110,6 +110,18 @@ async function getMissingImages(
   return handleJson<MissingImagesResponse>(r);
 }
 
+async function getDuplicates(): Promise<DuplicatesResponse> {
+  const r = await fetch("/apis/web/v1/duplicates");
+  return handleJson<DuplicatesResponse>(r);
+}
+
+// Deletes the listen of a track at a Unix time.
+function deleteListenAt(trackId: number, unix: number): Promise<Response> {
+  return fetch(`/apis/web/v1/listens?track_id=${trackId}&unix=${unix}`, {
+    method: "DELETE",
+  });
+}
+
 function mergeTracks(from: number, to: number): Promise<Response> {
   return fetch(`/apis/web/v1/track/${to}/merge`, {
     method: "POST",
@@ -338,6 +350,8 @@ export {
   getRewindStats,
   refetchImage,
   getMissingImages,
+  getDuplicates,
+  deleteListenAt,
 };
 type MissingImageItem = {
   id: number;
@@ -349,6 +363,30 @@ type MissingImagesResponse = {
   type: "album" | "artist";
   total: number;
   items: MissingImageItem[];
+};
+// An entry of a group of possible duplicates; each group starts with the one suggested to keep.
+type Duplicate = {
+  id: number;
+  name: string;
+  artists?: string[]; // an album's main artist; a track's artists
+  album?: string; // a track's album
+  album_id?: number;
+  listens: number;
+};
+// A listen of the same track as the one just before it, a few seconds later.
+type QuickRepeat = {
+  track_id: number;
+  title: string;
+  artists: string[] | null;
+  listened_at: number; // Unix time
+  gap: number; // seconds after the listen before it
+};
+type DuplicatesResponse = {
+  artists: Duplicate[][];
+  albums: Duplicate[][];
+  tracks: Duplicate[][];
+  repeats: QuickRepeat[]; // the first 200, oldest first
+  repeats_total: number;
 };
 type HabitBucket = {
   listens: number;
@@ -592,6 +630,9 @@ export type {
   ImageList,
   MissingImageItem,
   MissingImagesResponse,
+  Duplicate,
+  QuickRepeat,
+  DuplicatesResponse,
   HabitBucket,
   ListeningHabits,
 };

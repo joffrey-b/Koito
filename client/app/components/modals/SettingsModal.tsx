@@ -9,6 +9,7 @@ import { AsyncButton } from "../AsyncButton";
 import ExportModal from "./ExportModal";
 import About from "./About";
 import MissingImages from "./MissingImages";
+import Duplicates from "./Duplicates";
 
 interface Props {
   open: boolean;
@@ -50,6 +51,9 @@ export default function SettingsModal({ open, setOpen }: Props) {
               <TabsTrigger className={triggerClasses} value="Missing Images">
                 Missing Images
               </TabsTrigger>
+              <TabsTrigger className={triggerClasses} value="Duplicates">
+                Duplicates
+              </TabsTrigger>
             </>
           )}
           <TabsTrigger
@@ -77,6 +81,9 @@ export default function SettingsModal({ open, setOpen }: Props) {
         </TabsContent>
         <TabsContent value="Missing Images" className={contentClasses}>
           <MissingImages onNavigate={() => setOpen(false)} />
+        </TabsContent>
+        <TabsContent value="Duplicates" className={contentClasses}>
+          <Duplicates onNavigate={() => setOpen(false)} />
         </TabsContent>
         <TabsContent value="About" className={contentClasses}>
           <About />

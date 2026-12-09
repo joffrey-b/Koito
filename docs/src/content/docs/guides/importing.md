@@ -66,7 +66,8 @@ containing only the listening history also works, as long as its first sheet kee
 (and `Album Title`, `Listening Time` and `ISRC` if you have them).
 
 Deezer lists every track you started, including the ones skipped after a few seconds, so plays shorter than 30 seconds are left out,
-like Last.fm and ListenBrainz do. Deezer's dates are in UTC.
+like Last.fm and ListenBrainz do. Deezer's dates are in UTC and mark when each play ended, as in Spotify's export;
+Koito keeps them as they are.
 
 The export doesn't include track lengths, which Koito needs to count your time listened. During the import, Koito asks Deezer for
 the length of each track by its ISRC (the track's code in the export). This takes about 3 minutes per 1,000 different tracks, before

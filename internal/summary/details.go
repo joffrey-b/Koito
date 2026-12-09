@@ -156,11 +156,11 @@ func listenMoment(ctx context.Context, store summaryStore, l db.TimedListen, loc
 }
 
 // addDetails fills in the facts of details.go.
-func addDetails(ctx context.Context, store summaryStore, tf db.Timeframe, s *Summary) error {
-	if err := addListenMoments(ctx, store, tf, s); err != nil {
+func addDetails(ctx context.Context, store summaryStore, tf db.Timeframe, s *Summary, at summaryTime) error {
+	if err := addListenMoments(ctx, store, tf, s, at); err != nil {
 		return fmt.Errorf("addDetails: %w", err)
 	}
-	if err := addArtistTrends(ctx, store, tf, s); err != nil {
+	if err := addArtistTrends(ctx, store, tf, s, at); err != nil {
 		return fmt.Errorf("addDetails: %w", err)
 	}
 	if err := addTopArtistDetails(ctx, store, tf, s); err != nil {
@@ -171,7 +171,7 @@ func addDetails(ctx context.Context, store summaryStore, tf db.Timeframe, s *Sum
 
 // addListenMoments fills in the plays on repeat, the streaks, the first and last listens and the
 // milestone, from the period's dated listens.
-func addListenMoments(ctx context.Context, store summaryStore, tf db.Timeframe, s *Summary) error {
+func addListenMoments(ctx context.Context, store summaryStore, tf db.Timeframe, s *Summary, at summaryTime) error {
 	listens, err := store.GetTimedListens(ctx, tf)
 	if err != nil {
 		return fmt.Errorf("addListenMoments: %w", err)
@@ -182,7 +182,7 @@ func addListenMoments(ctx context.Context, store summaryStore, tf db.Timeframe, 
 	loc := db.DayLocation(tf.Timezone)
 	// Read before the period's range: a range that ends now (a rolling period, or a start with no
 	// end) then ends after it, and isn't over.
-	now := time.Now()
+	now := at.now
 	periodStart, periodEnd := db.TimeframeToTimeRange(tf)
 	from := time.Unix(max(periodStart.Unix(), db.UndatedListenCutoff), 0)
 
@@ -240,11 +240,7 @@ func addListenMoments(ctx context.Context, store summaryStore, tf db.Timeframe, 
 
 	// The period's first listen is only its opening when listening was already tracked before it,
 	// and its last listen only its ending once the period is over.
-	first, hasHistory, err := historyStart(ctx, store)
-	if err != nil {
-		return fmt.Errorf("addListenMoments: %w", err)
-	}
-	if hasHistory && first.Before(periodStart) {
+	if at.hasHistory && at.first.Before(periodStart) {
 		if s.FirstListen, err = listenMoment(ctx, store, listens[0], loc); err != nil {
 			return fmt.Errorf("addListenMoments: first listen: %w", err)
 		}
@@ -273,19 +269,16 @@ func addListenMoments(ctx context.Context, store summaryStore, tf db.Timeframe, 
 
 // addArtistTrends fills in the biggest climb and drop since the previous period, the loyal artists
 // of a year and the best comeback.
-func addArtistTrends(ctx context.Context, store summaryStore, tf db.Timeframe, s *Summary) error {
-	first, hasHistory, err := historyStart(ctx, store)
-	if err != nil {
-		return fmt.Errorf("addArtistTrends: %w", err)
-	}
-	_, periodEnd := db.TimeframeToTimeRange(tf)
+func addArtistTrends(ctx context.Context, store summaryStore, tf db.Timeframe, s *Summary, at summaryTime) error {
+	first, hasHistory := at.first, at.hasHistory
 	yearly := isCalendarSummary(tf) && tf.Month == 0
-	prev, hasPrevious := previousTimeframe(tf)
-	// Like the comparison with the previous period, places are only compared once the period is
-	// over, with a previous period the history covers.
-	compare := hasPrevious && hasHistory && canCompare(periodEnd, prev, first)
+	cmp, hasPrevious := comparedPeriod(tf, at.now)
+	prev := cmp.previous
+	// Places are compared with the same period as the totals, when the history covers it.
+	compare := hasPrevious && hasHistory && canCompare(prev, first)
 
 	var counts map[int32]int64
+	var err error
 	if compare || (yearly && hasHistory) {
 		if counts, err = store.CountListensByArtist(ctx, tf); err != nil {
 			return fmt.Errorf("addArtistTrends: %w", err)

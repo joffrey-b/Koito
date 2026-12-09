@@ -7,7 +7,13 @@ import {
   timeUnitLabel,
   type TimeUnit,
 } from "~/hooks/useTimeUnit";
-import { favouriteTime, measureMonths, MONTHS, parseDay } from "./rewindData";
+import {
+  favouriteTime,
+  measureMonths,
+  MONTHS,
+  parseDay,
+  periodSoFar,
+} from "./rewindData";
 
 // Draws a Rewind as a 1080 × 1920 PNG, the size of a phone story, in the user's theme, with the
 // same fonts as the app. Everything is drawn on a canvas in the browser: no library, no server.
@@ -176,6 +182,14 @@ export async function renderRewindImage(o: RewindImageOptions): Promise<Blob> {
   ctx.fillText(title, PAD, 170);
   ctx.fillStyle = theme.primary;
   ctx.fillRect(PAD, 196, Math.min(ctx.measureText(title).width, W - 2 * PAD), 6);
+
+  // While the period isn't over, the days it covers so far, between the title and the picture.
+  const soFar = periodSoFar(stats);
+  if (soFar) {
+    ctx.fillStyle = theme.fgSecondary;
+    ctx.font = `400 28px ${TEXT_FONT}`;
+    ctx.fillText(`So far: ${soFar}`, PAD, 240);
+  }
 
   // Top artist: a large picture, centred, with its name below.
   const artistSize = 600;

@@ -602,6 +602,10 @@ type RewindStats = {
     seconds: number;
     top_artist?: Artist;
   }[];
+  // For a period not over (YYYY-MM-DD): the last day covered so far and, for a year compared
+  // with the same dates of the year before, the last of those dates.
+  until?: string;
+  previous_until?: string;
   // More facts; absent when there is nothing to show. Dates are YYYY-MM-DD, times Unix seconds.
   // An artist's listen_count and time_listened are for the period; tracks come without counts.
   on_repeat?: TrackPlays; // the most plays of a track in a row

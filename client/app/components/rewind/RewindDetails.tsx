@@ -8,7 +8,7 @@ import {
   artistNames,
   ordinal,
   parseDay,
-  periodLabel,
+  periodLabelSoFar,
   periodNoun,
   rankMove,
   repeatSameDay,
@@ -252,7 +252,7 @@ function ShiftColumn({
 export function shiftTile({ stats, previousLabel }: DetailTileContext) {
   const shift = stats.top_artists_shift;
   if (!shift || !previousLabel) return null;
-  const current = periodLabel(stats);
+  const current = periodLabelSoFar(stats);
   return (
     <RewindTile
       key="shift"

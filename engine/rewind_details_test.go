@@ -285,3 +285,73 @@ func TestRewindDetails(t *testing.T) {
 		assert.NotNil(t, s.OnRepeat)
 	})
 }
+
+// The year going on, looked at early (in December, say), is compared with the same dates of the
+// year before; the year before, being over, still is compared with the whole year before it.
+func TestRewindYearSoFar(t *testing.T) {
+	truncateTestData(t)
+	login(t)
+	getApiKey(t, session)
+
+	artistA, trackA := submitTrack(t, "So Far Artist A", "So Far Song A")
+	artistB, trackB := submitTrack(t, "So Far Artist B", "So Far Song B")
+	require.NoError(t, store.Exec(`DELETE FROM listens`))
+	require.NoError(t, store.Exec(`UPDATE tracks SET duration = 120`))
+	listen := func(track int32, ts time.Time) {
+		require.NoError(t, store.Exec(`INSERT INTO listens (track_id, listened_at, user_id) VALUES (?, ?, 1)`, track, ts.Unix()))
+	}
+
+	now := time.Now().UTC()
+	yearStart := time.Date(now.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
+	if now.Sub(yearStart) < time.Minute {
+		t.Skip("the year started less than a minute ago")
+	}
+	lastYearStart := yearStart.AddDate(-1, 0, 0)
+	until := now.AddDate(-1, 0, 0) // the end of the same dates, last year
+
+	// The history starts two years ago, so it covers last year.
+	listen(trackA, lastYearStart.AddDate(-1, 0, 0).Add(time.Hour))
+	// Last year, within the same dates, which are at least a minute long: A three times, B once.
+	for i := 1; i <= 3; i++ {
+		listen(trackA, lastYearStart.Add(time.Duration(i)*time.Second))
+	}
+	listen(trackB, lastYearStart.Add(10*time.Second))
+	lastYearPlays := 4
+	// Last year, after the same dates: B again, not part of the comparison (unless this runs in
+	// the last seconds of the year, when there is no time left after them).
+	if after := until.Add(yearStart.Sub(until) / 2); after.After(until.Add(time.Second)) {
+		listen(trackB, after)
+		listen(trackB, after.Add(time.Second))
+		lastYearPlays += 2
+	}
+	// This year so far: B twice, A once.
+	listen(trackB, yearStart.Add(time.Second))
+	listen(trackB, yearStart.Add(2*time.Second))
+	listen(trackA, yearStart.Add(3*time.Second))
+
+	var s summary.Summary
+	getJSON(t, fmt.Sprintf("/apis/web/v1/summary?year=%d&tz=UTC", now.Year()), &s)
+	after := time.Now().UTC()
+	assert.Equal(t, 3, s.Plays)
+	// The server's day, between the test's before and after the request (midnight may pass).
+	assert.Contains(t, []string{now.Format("2006-01-02"), after.Format("2006-01-02")}, s.Until)
+	assert.Contains(t, []string{until.Format("2006-01-02"), after.AddDate(-1, 0, 0).Format("2006-01-02")}, s.PreviousUntil)
+	require.NotNil(t, s.Previous, "compared with the same dates of last year")
+	assert.Equal(t, 4, s.Previous.Plays, "the listens after the same dates aren't counted")
+	assert.Nil(t, s.LastListen, "the year isn't over")
+
+	// B was 2nd over the same dates last year and is 1st now; A went from 1st to 2nd.
+	require.NotNil(t, s.TopArtistsShift)
+	require.Len(t, s.TopArtistsShift.Now, 2)
+	assert.Equal(t, artistB, s.TopArtistsShift.Now[0].Artist.ID)
+	assert.Equal(t, 2, s.TopArtistsShift.Now[0].PreviousRank)
+	assert.Equal(t, artistA, s.TopArtistsShift.Before[0].Artist.ID)
+	assert.EqualValues(t, 3, s.TopArtistsShift.Before[0].Artist.ListenCount)
+
+	// Last year is over: compared with the whole year before it, without dates.
+	var last summary.Summary
+	getJSON(t, fmt.Sprintf("/apis/web/v1/summary?year=%d&tz=UTC", now.Year()-1), &last)
+	assert.Empty(t, last.Until)
+	assert.Empty(t, last.PreviousUntil)
+	assert.Equal(t, lastYearPlays, last.Plays)
+}

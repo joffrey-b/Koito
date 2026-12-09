@@ -18,6 +18,28 @@ export function periodLabel(stats: RewindStats): string {
     .trim();
 }
 
+// "Dec 9" for 2026-12-09.
+export function shortDay(date: string): string {
+  const d = parseDay(date);
+  return d ? `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}` : date;
+}
+
+// For a period not over, the days it covers so far: "January 1 – December 9" for a year,
+// "December 1 – December 9" for a month; null once it is over.
+export function periodSoFar(stats: RewindStats): string | null {
+  const until = stats.until && parseDay(stats.until);
+  if (!until) return null;
+  const from = stats.months ? "January 1" : `${MONTHS[until.getMonth()]} 1`;
+  return `${from} – ${MONTHS[until.getMonth()]} ${until.getDate()}`;
+}
+
+// The period's name, with the day it goes up to while it isn't over: "2026 (to Dec 9)".
+export function periodLabelSoFar(stats: RewindStats): string {
+  return stats.until
+    ? `${periodLabel(stats)} (to ${shortDay(stats.until)})`
+    : periodLabel(stats);
+}
+
 // How an artist of the period's top list moved since the period before: "▲ 4" when it climbed
 // 4 places, "▼ 2" when it dropped 2, "=" when it kept its place, null when it wasn't played then.
 export function rankMove(place: ArtistPlace): string | null {

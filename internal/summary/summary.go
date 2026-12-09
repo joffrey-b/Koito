@@ -30,8 +30,13 @@ type Summary struct {
 	Habits        *db.ListeningHabits `json:"habits,omitempty"`
 	BiggestDay    *db.DayListening    `json:"biggest_day,omitempty"`
 	BestDiscovery *models.Artist      `json:"best_discovery,omitempty"` // ListenCount and TimeListened are for the timeframe
-	Previous      *PeriodTotals       `json:"previous,omitempty"`       // the month or year before, for comparison
+	Previous      *PeriodTotals       `json:"previous,omitempty"`       // the month or year before, for comparison (see comparedPeriod)
 	Months        []MonthListening    `json:"months,omitempty"`         // yearly summaries only
+
+	// For a period not over: the last day covered so far and, for a year compared with the same
+	// dates of the year before, the last of those dates (YYYY-MM-DD, see comparedPeriod).
+	Until         string `json:"until,omitempty"`
+	PreviousUntil string `json:"previous_until,omitempty"`
 
 	// More facts (see details.go); omitted when there is nothing to show.
 	OnRepeat        *TrackPlays      `json:"on_repeat,omitempty"`         // the most plays of a track in a row
@@ -87,6 +92,10 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 	// l := logger.FromContext(ctx)
 
 	summary = new(Summary)
+	at, err := newSummaryTime(ctx, store)
+	if err != nil {
+		return nil, fmt.Errorf("GenerateSummary: %w", err)
+	}
 
 	topArtists, err := store.GetTopArtistsPaginated(ctx, db.GetItemsOpts{Page: 1, Limit: 5, Timeframe: timeframe})
 	if err != nil {
@@ -150,8 +159,8 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 	// truncating it counted a 31-day month as 30 days. Rounding also absorbs the hour gained or
 	// lost with daylight saving time. A period that isn't over only counts the days so far.
 	end := t2
-	if now := time.Now(); end.After(now) {
-		end = now
+	if end.After(at.now) {
+		end = at.now
 	}
 	daycount := int(math.Round(end.Sub(t1).Hours() / 24))
 	// bandaid
@@ -202,13 +211,16 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 	}
 	summary.NewArtists = int(tmp)
 
-	if err := addHighlights(ctx, store, timeframe, summary); err != nil {
+	if err := addHighlights(ctx, store, timeframe, summary, at); err != nil {
 		return nil, fmt.Errorf("GenerateSummary: %w", err)
 	}
 	if err := addMonths(ctx, store, timeframe, summary); err != nil {
 		return nil, fmt.Errorf("GenerateSummary: %w", err)
 	}
-	if err := addDetails(ctx, store, timeframe, summary); err != nil {
+	if err := addDetails(ctx, store, timeframe, summary, at); err != nil {
+		return nil, fmt.Errorf("GenerateSummary: %w", err)
+	}
+	if err := addPeriodDates(timeframe, summary, at); err != nil {
 		return nil, fmt.Errorf("GenerateSummary: %w", err)
 	}
 
@@ -219,14 +231,11 @@ func GenerateSummary(ctx context.Context, store summaryStore, userId int32, time
 // comparison with it to be shown.
 const minPreviousCoverage = 0.9
 
-// canCompare reports whether a period can be compared with the one before it: the period must be
-// over, and the listening history, which starts at firstListen, must cover most of the previous
-// period. Otherwise the change would compare a full period with a partial one, e.g. a whole
-// January with the last days of a December in which history began.
-func canCompare(currentEnd time.Time, previous db.Timeframe, firstListen time.Time) bool {
-	if currentEnd.After(time.Now()) {
-		return false
-	}
+// canCompare reports whether a period can be compared with the previous one (see comparedPeriod):
+// the listening history, which starts at firstListen, must cover most of the previous period.
+// Otherwise the change would compare a full period with a partial one, e.g. a whole January with
+// the last days of a December in which history began.
+func canCompare(previous db.Timeframe, firstListen time.Time) bool {
 	start, end := db.TimeframeToTimeRange(previous)
 	trackedFrom := start
 	if firstListen.After(trackedFrom) {
@@ -237,7 +246,7 @@ func canCompare(currentEnd time.Time, previous db.Timeframe, firstListen time.Ti
 
 // addHighlights fills in the listening habits, the biggest day, the best discovery and the totals
 // of the previous period.
-func addHighlights(ctx context.Context, store summaryStore, timeframe db.Timeframe, summary *Summary) error {
+func addHighlights(ctx context.Context, store summaryStore, timeframe db.Timeframe, summary *Summary, at summaryTime) error {
 	var err error
 	if summary.Habits, err = store.GetListeningHabits(ctx, timeframe); err != nil {
 		return fmt.Errorf("addHighlights: %w", err)
@@ -248,11 +257,8 @@ func addHighlights(ctx context.Context, store summaryStore, timeframe db.Timefra
 
 	// The discovery and the comparison need history from before the period. Without any dated
 	// listen, neither is shown.
-	firstListen, hasHistory, err := historyStart(ctx, store)
-	if err != nil {
-		return fmt.Errorf("addHighlights: %w", err)
-	}
-	periodStart, periodEnd := db.TimeframeToTimeRange(timeframe)
+	firstListen, hasHistory := at.first, at.hasHistory
+	periodStart, _ := db.TimeframeToTimeRange(timeframe)
 
 	// In the period where the listening history starts, every artist is new, so the best discovery
 	// would only repeat the top artist: it is shown only when the history began before the period.
@@ -276,12 +282,12 @@ func addHighlights(ctx context.Context, store summaryStore, timeframe db.Timefra
 		}
 	}
 
-	if prev, ok := previousTimeframe(timeframe); ok && hasHistory && canCompare(periodEnd, prev, firstListen) {
-		plays, err := store.CountListens(ctx, prev)
+	if cmp, ok := comparedPeriod(timeframe, at.now); ok && hasHistory && canCompare(cmp.previous, firstListen) {
+		plays, err := store.CountListens(ctx, cmp.previous)
 		if err != nil {
 			return fmt.Errorf("addHighlights: previous: %w", err)
 		}
-		seconds, err := store.CountTimeListened(ctx, prev)
+		seconds, err := store.CountTimeListened(ctx, cmp.previous)
 		if err != nil {
 			return fmt.Errorf("addHighlights: previous: %w", err)
 		}

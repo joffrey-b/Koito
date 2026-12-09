@@ -18,6 +18,7 @@ import {
   MONTHS,
   parseDay,
   periodLabel,
+  periodSoFar,
 } from "../rewindData";
 import {
   Big,
@@ -74,6 +75,8 @@ export function buildSlides(c: SlideContext): Slide[] {
   const { stats } = c;
   const slides: Slide[] = [];
   const period = periodLabel(stats);
+  // While the period isn't over, the days it covers so far.
+  const soFar = periodSoFar(stats);
   const timeLabel = (v: number) => formatTimeListened(Math.round(v), c.timeUnit);
 
   // Without track durations the time listened is 0, so the opening counts plays instead.
@@ -84,6 +87,9 @@ export function buildSlides(c: SlideContext): Slide[] {
     content: hasTime ? (
       <>
         <Label>Your {period} Rewind</Label>
+        {soFar && (
+          <p className="text-sm text-(--color-fg-secondary) mb-2">So far: {soFar}</p>
+        )}
         <Sub>You listened for</Sub>
         <p className="header-font font-semibold text-7xl leading-none text-(--color-primary)">
           <CountUp value={stats.minutes_listened} format={timeLabel} />
@@ -103,6 +109,9 @@ export function buildSlides(c: SlideContext): Slide[] {
     ) : (
       <>
         <Label>Your {period} Rewind</Label>
+        {soFar && (
+          <p className="text-sm text-(--color-fg-secondary) mb-2">So far: {soFar}</p>
+        )}
         <Sub>You pressed play</Sub>
         <p className="header-font font-semibold text-7xl leading-none text-(--color-primary)">
           <CountUp value={stats.plays} format={count} />
@@ -373,7 +382,10 @@ export function buildSlides(c: SlideContext): Slide[] {
     durationMs: 6000,
     content: (
       <>
-        <Label>That was your {period}</Label>
+        <Label>
+          That was your {period}
+          {soFar ? " so far" : ""}
+        </Label>
         <div className="grid grid-cols-2 gap-x-10 gap-y-4 my-4">
           {[
             hasTime

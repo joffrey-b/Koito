@@ -5,7 +5,7 @@ import RewindHighlights from "./RewindHighlights";
 import RewindMonths from "./RewindMonths";
 import ShareRewindModal from "./ShareRewindModal";
 import PlaylistModal from "./PlaylistModal";
-import { periodLabel } from "./rewindData";
+import { periodLabel, periodSoFar } from "./rewindData";
 import RewindStory from "./story/RewindStory";
 import { useCallback, useEffect, useState } from "react";
 import { ListMusic, Play, Share2 } from "lucide-react";
@@ -151,6 +151,12 @@ export default function Rewind(props: Props) {
           timeUnit={timeUnit}
         />
       </div>
+      {periodSoFar(props.stats) && (
+        <p className="-mt-4 text-sm text-(--color-fg-secondary) sm:pl-6">
+          So far: {periodSoFar(props.stats)}
+        </p>
+      )}
+
       <RewindTopItem
         title="Top Artist"
         imageSrc={artistimg?.medium}

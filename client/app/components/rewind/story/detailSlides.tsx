@@ -5,7 +5,7 @@ import {
   artistNames,
   ordinal,
   parseDay,
-  periodLabel,
+  periodLabelSoFar,
   periodNoun,
   rankMove,
   repeatSameDay,
@@ -210,7 +210,11 @@ export function climbersSlide(c: SlideContext): Slide | null {
     content: (
       <>
         <Label>
-          {c.previousLabel ? `Since ${c.previousLabel}` : "On the move"}
+          {!c.previousLabel
+            ? "On the move"
+            : c.stats.previous_until
+              ? `Compared to ${c.previousLabel}`
+              : `Since ${c.previousLabel}`}
         </Label>
         <div className="flex flex-col gap-8 mt-4">
           {rows.map((r) => (
@@ -238,7 +242,7 @@ export function climbersSlide(c: SlideContext): Slide | null {
 export function shiftSlide(c: SlideContext): Slide | null {
   const shift = c.stats.top_artists_shift;
   if (!shift || !c.previousLabel) return null;
-  const current = periodLabel(c.stats);
+  const current = periodLabelSoFar(c.stats);
   const lists = [
     {
       title: current,

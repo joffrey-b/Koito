@@ -6,6 +6,7 @@ import { useLoaderData, useLocation, useNavigate } from "react-router";
 import { getRewindParams } from "~/utils/utils";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useAppContext } from "~/providers/AppProvider";
+import { shortDay } from "~/components/rewind/rewindData";
 
 const months = [
   "January",
@@ -103,6 +104,12 @@ export default function RewindPage() {
 
   const pgTitle = `${stats.title} - Koito`;
 
+  // The years with a Rewind: up to last year, and from December, this year so far, compared with
+  // the same dates of last year.
+  const today = new Date();
+  const thisYear = today.getFullYear();
+  const lastRewindYear = today.getMonth() === 11 ? thisYear : thisYear - 1;
+
   return (
     <div className="w-full min-h-screen">
       <title>{pgTitle}</title>
@@ -161,8 +168,7 @@ export default function RewindPage() {
               <div className="grid grid-cols-2 gap-2">
                 {Array.from(
                   {
-                    length:
-                      new Date().getFullYear() - firstActivity.getFullYear(),
+                    length: lastRewindYear - firstActivity.getFullYear() + 1,
                   },
                   (_, index) => firstActivity.getFullYear() + index,
                 ).map((y) => (
@@ -179,6 +185,11 @@ export default function RewindPage() {
                     disabled={(!month || month === 0) && y === year}
                   >
                     {y}
+                    {y === thisYear && (
+                      <span className="block text-xs text-(--color-fg-secondary)">
+                        so far
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -222,7 +233,9 @@ export default function RewindPage() {
               previousLabel={
                 loadedMonth && loadedMonth > 0
                   ? `${months[(loadedMonth + 10) % 12]} ${loadedMonth === 1 ? loadedYear - 1 : loadedYear}`
-                  : `${loadedYear - 1}`
+                  : stats.previous_until
+                    ? `${loadedYear - 1} (to ${shortDay(stats.previous_until)})`
+                    : `${loadedYear - 1}`
               }
             />
           )}

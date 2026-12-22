@@ -1,10 +1,5 @@
 import ChartLayout from "./ChartLayout";
-import {
-  Link,
-  useLoaderData,
-  useRevalidator,
-  type LoaderFunctionArgs,
-} from "react-router";
+import { Link, useLoaderData, type LoaderFunctionArgs } from "react-router";
 import { type Listen, type PaginatedResponse } from "api/api";
 import { timeSince } from "~/utils/utils";
 import ArtistLinks from "~/components/ArtistLinks";
@@ -34,14 +29,9 @@ export default function Listens() {
   }>();
 
   const { user } = useAppContext();
-  // The table shows the page ChartLayout loaded, without the listens deleted from it. Pages are
-  // counted by position, so after a deletion the page is loaded again: the listens after it move
-  // up, and none is skipped on the next page.
+  // The table shows the page ChartLayout loaded, without the listens deleted from it; the page is
+  // loaded again after a deletion (see useListenDeletion).
   const { handleDelete, visible } = useListenDeletion();
-  const revalidator = useRevalidator();
-  const onDelete = async (listen: Listen) => {
-    if (await handleDelete(listen)) revalidator.revalidate();
-  };
 
   return (
     <ChartLayout
@@ -65,7 +55,7 @@ export default function Listens() {
           <div>
             <ListensTable
               listens={visible(data.items)}
-              onDelete={onDelete}
+              onDelete={handleDelete}
             />
           </div>
           <div className="flex gap-15 mx-auto">

@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRevalidator } from "react-router";
 import { deleteListen, type Listen } from "api/api";
 
 // A listen is one play of a track at one time: two listens can share a time, not a track.
@@ -9,10 +10,13 @@ export function listenKey(listen: Listen): string {
 
 // Deletes listens and hides the deleted ones from the lists shown, whatever data the lists get
 // afterwards (another page, newer listens), for as long as the component is shown. Everything
-// else loaded (stats, top lists, play counts) is refreshed, so it doesn't count them either.
-// handleDelete returns whether the listen was deleted.
+// else loaded is refreshed, so it doesn't count them either: the cards' queries (stats, top
+// lists, activity) and the page's own data (an album's play count, the Listens page, whose pages
+// are counted by position, so that the next page skips no listen). handleDelete returns whether
+// the listen was deleted.
 export function useListenDeletion() {
   const queryClient = useQueryClient();
+  const revalidator = useRevalidator();
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
 
   const handleDelete = useCallback(
@@ -25,13 +29,14 @@ export function useListenDeletion() {
         }
         setDeleted((prev) => new Set(prev).add(listenKey(listen)));
         queryClient.invalidateQueries();
+        revalidator.revalidate();
         return true;
       } catch (err) {
         console.error("Error deleting listen:", err);
         return false;
       }
     },
-    [queryClient],
+    [queryClient, revalidator],
   );
 
   const visible = useCallback(

@@ -1,11 +1,16 @@
 import ChartLayout from "./ChartLayout";
-import { Link, useLoaderData, type LoaderFunctionArgs } from "react-router";
-import { deleteListen, type Listen, type PaginatedResponse } from "api/api";
+import {
+  Link,
+  useLoaderData,
+  useRevalidator,
+  type LoaderFunctionArgs,
+} from "react-router";
+import { type Listen, type PaginatedResponse } from "api/api";
 import { timeSince } from "~/utils/utils";
 import ArtistLinks from "~/components/ArtistLinks";
-import { useState } from "react";
 import { useAppContext } from "~/providers/AppProvider";
 import ListensTable from "~/components/ListensTable";
+import { useListenDeletion } from "~/hooks/useListenDeletion";
 
 export async function clientLoader({ request }: LoaderFunctionArgs) {
   const url = new URL(request.url);
@@ -28,26 +33,15 @@ export default function Listens() {
     listens: PaginatedResponse<Listen>;
   }>();
 
-  const [items, setItems] = useState<Listen[] | null>(null);
   const { user } = useAppContext();
-
-  const handleDelete = async (listen: Listen) => {
-    if (!initialData) return;
-    try {
-      const res = await deleteListen(listen);
-      if (res.ok || (res.status >= 200 && res.status < 300)) {
-        setItems((prev) =>
-          (prev ?? initialData.items).filter((i) => i.time !== listen.time),
-        );
-      } else {
-        console.error("Failed to delete listen:", res.status);
-      }
-    } catch (err) {
-      console.error("Error deleting listen:", err);
-    }
+  // The table shows the page ChartLayout loaded, without the listens deleted from it. Pages are
+  // counted by position, so after a deletion the page is loaded again: the listens after it move
+  // up, and none is skipped on the next page.
+  const { handleDelete, visible } = useListenDeletion();
+  const revalidator = useRevalidator();
+  const onDelete = async (listen: Listen) => {
+    if (await handleDelete(listen)) revalidator.revalidate();
   };
-
-  const listens = items ?? initialData.items;
 
   return (
     <ChartLayout
@@ -69,7 +63,10 @@ export default function Listens() {
             </button>
           </div>
           <div>
-            <ListensTable listens={data.items} onDelete={handleDelete} />
+            <ListensTable
+              listens={visible(data.items)}
+              onDelete={onDelete}
+            />
           </div>
           <div className="flex gap-15 mx-auto">
             <button className="default" onClick={onPrev} disabled={page <= 1}>

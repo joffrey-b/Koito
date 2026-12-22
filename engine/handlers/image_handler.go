@@ -52,6 +52,10 @@ func ImageHandler(store db.ImageStore) http.HandlerFunc {
 	}
 }
 
+// errNoImageSource is returned once the placeholder was served for an image nothing can be
+// downloaded for.
+var errNoImageSource = errors.New("no source for the image")
+
 func imageHandlerRedownload(w http.ResponseWriter, r *http.Request, l *zerolog.Logger, store db.ImageStore, downloadGroup *singleflight.Group, imgid uuid.UUID, filename string) (*imagecache.ImageInfo, error) {
 	ctx := r.Context()
 
@@ -64,22 +68,26 @@ func imageHandlerRedownload(w http.ResponseWriter, r *http.Request, l *zerolog.L
 		l.Debug().Err(err).Msgf("Failed to get image source for image '%s'", imgid.String())
 		w.WriteHeader(http.StatusInternalServerError)
 		return nil, err
+	} else if src == "" {
+		// No artist or album has this image with a source, such as the placeholder of the items
+		// without an image (the zero UUID): there is nothing to download, which isn't an error.
+		l.Debug().Msgf("ImageHandler: No source for image '%s', serving the placeholder", imgid.String())
+		// The zero UUID's placeholder can be kept by the browser: an item that gets an image gets
+		// another image ID.
+		servePlaceholder(w, r, filename, imgid == uuid.Nil)
+		return nil, errNoImageSource
 	} else {
+		// Requests for the same image wait for one download, which logs its failure once.
 		_, err, _ = downloadGroup.Do(imgid.String(), func() (any, error) {
-			if err := imagecache.DownloadImage(imgid, src); err != nil {
+			err := imagecache.DownloadImage(imgid, src)
+			if err != nil {
 				l.Err(err).Msg("ImageHandler: Failed to redownload missing image")
-				imageSize, err := imagecache.ParseImageSize(filename)
-				if err != nil {
-					http.NotFound(w, r)
-					return nil, err
-				}
-				serveDefaultImage(w, imageSize)
-				return nil, err
 			}
-			return nil, nil
+			return nil, err
 		})
 		if err != nil {
-			// errors are already handled in the func
+			// Each waiting request serves the placeholder, not only the one that downloaded.
+			servePlaceholder(w, r, filename, false)
 			return nil, err
 		}
 	}
@@ -108,9 +116,20 @@ func defaultSVG(size imagecache.ImageSize) []byte {
 	return []byte(svg)
 }
 
-func serveDefaultImage(w http.ResponseWriter, size imagecache.ImageSize) {
+// servePlaceholder serves the placeholder image in the size the filename asks for, or answers not
+// found for a filename that isn't a size. With cacheable, the browser may keep it for a day.
+func servePlaceholder(w http.ResponseWriter, r *http.Request, filename string, cacheable bool) {
+	size, err := imagecache.ParseImageSize(filename)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	cacheControl := "no-store"
+	if cacheable {
+		cacheControl = "public, max-age=86400"
+	}
 	w.Header().Set("Content-Type", "image/svg+xml")
-	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cache-Control", cacheControl)
 	w.WriteHeader(http.StatusOK)
 	w.Write(defaultSVG(size))
 }

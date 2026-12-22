@@ -26,9 +26,13 @@ func (s *Sqlite) ImageHasAssociation(ctx context.Context, image uuid.UUID) (bool
 func (s *Sqlite) GetImageSource(ctx context.Context, image uuid.UUID) (string, error) {
 	var src sql.NullString
 	err := s.db.QueryRowContext(ctx, `
-		SELECT image_source FROM artists WHERE image = ?
-		UNION ALL
-		SELECT image_source FROM releases WHERE image = ?
+		SELECT image_source FROM (
+			SELECT image_source FROM artists WHERE image = ? AND image_source IS NOT NULL AND image_source <> ''
+			UNION ALL
+			SELECT image_source FROM releases WHERE image = ? AND image_source IS NOT NULL AND image_source <> ''
+		)
+		-- A web address can be downloaded again; an uploaded image can't.
+		ORDER BY image_source = 'User Upload'
 		LIMIT 1`,
 		image.String(), image.String()).Scan(&src)
 	if errors.Is(err, sql.ErrNoRows) {

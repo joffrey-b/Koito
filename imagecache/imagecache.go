@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/gabehf/koito/internal/cfg"
 	"github.com/gabehf/koito/internal/images"
@@ -56,13 +57,17 @@ func (s ImageSize) String() string {
 	return string(s)
 }
 
+// downloadClient downloads images with a time limit, so that a source that never answers doesn't
+// hold the requests waiting for it.
+var downloadClient = &http.Client{Timeout: 60 * time.Second}
+
 // DownloadImage downloads an image from the given URL, then saves it to the cache at source quality.
 func DownloadImage(imgid uuid.UUID, url string) error {
 	err := images.ValidateImageURL(url)
 	if err != nil {
 		return fmt.Errorf("DownloadImage: %w", err)
 	}
-	resp, err := http.Get(url)
+	resp, err := downloadClient.Get(url)
 	if err != nil {
 		return fmt.Errorf("DownloadImage: http.Get: %w", err)
 	}

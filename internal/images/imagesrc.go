@@ -201,8 +201,12 @@ func GetAlbumImage(ctx context.Context, opts AlbumImageOpts) (string, error) {
 }
 
 // ValidateImageURL checks if the URL points to a valid image by performing a HEAD request.
+// validateClient checks image URLs with a time limit, so that a source that never answers doesn't
+// hold the requests waiting for it.
+var validateClient = &http.Client{Timeout: 15 * time.Second}
+
 func ValidateImageURL(url string) error {
-	resp, err := http.Head(url)
+	resp, err := validateClient.Head(url)
 	if err != nil {
 		return fmt.Errorf("ValidateImageURL: http.Head: %w", err)
 	}

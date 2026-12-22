@@ -3,12 +3,16 @@ package engine_test
 // Integration tests for the cover-art features.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"sync"
 	"testing"
 
 	"github.com/gabehf/koito/engine/handlers"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -127,5 +131,77 @@ func TestRefetchImage(t *testing.T) {
 		resp := post(t, endpoint, true)
 		resp.Body.Close()
 		assert.Equal(t, want, resp.StatusCode, endpoint)
+	}
+}
+
+// getPlaceholder asks for an image and checks that the placeholder came back, returning its
+// Cache-Control header.
+func getPlaceholder(t *testing.T, id string) string {
+	t.Helper()
+	resp, err := http.Get(host() + "/image/" + id + "/128x128.webp")
+	require.NoError(t, err)
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode, id)
+	assert.Equal(t, "image/svg+xml", resp.Header.Get("Content-Type"), id)
+	assert.Contains(t, string(body), "<svg", id)
+	return resp.Header.Get("Cache-Control")
+}
+
+// Items without an image point to the zero UUID's picture, which has no source to download: the
+// placeholder is served, which the browser may keep. An unknown image gets it too, not kept.
+func TestImagePlaceholder(t *testing.T) {
+	assert.Equal(t, "public, max-age=86400", getPlaceholder(t, "00000000-0000-0000-0000-000000000000"))
+	assert.Equal(t, "no-store", getPlaceholder(t, "11111111-2222-3333-4444-555555555555"))
+}
+
+// An image whose download fails gives the placeholder to every request waiting for it, not only
+// to the first one; and its source is found even when another item has the image without one.
+func TestImageFailedDownload(t *testing.T) {
+	truncateTestData(t)
+	login(t)
+	getApiKey(t, session)
+	artistID, trackID := submitTrack(t, "Image Test Artist", "Image Test Song")
+	var albumID int32
+	require.NoError(t, store.QueryRow(`SELECT release_id FROM tracks WHERE id = ?`, trackID).Scan(&albumID))
+
+	const img = "22222222-3333-4444-5555-666666666666"
+	const src = "http://127.0.0.1:1/missing.jpg" // nothing answers there
+	require.NoError(t, store.Exec(`UPDATE artists SET image = ?, image_source = NULL WHERE id = ?`, img, artistID))
+	require.NoError(t, store.Exec(`UPDATE releases SET image = ?, image_source = ? WHERE id = ?`, img, src, albumID))
+	got, err := store.GetImageSource(context.Background(), uuid.MustParse(img))
+	require.NoError(t, err)
+	assert.Equal(t, src, got, "the album's source, not the artist's empty one")
+
+	// Five requests at once; the checks run on the test's goroutine once they are all answered.
+	type answer struct {
+		status      int
+		contentType string
+		body        string
+		err         error
+	}
+	answers := make([]answer, 5)
+	var wg sync.WaitGroup
+	for i := range answers {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			resp, err := http.Get(host() + "/image/" + img + "/128x128.webp")
+			if err != nil {
+				answers[i].err = err
+				return
+			}
+			defer resp.Body.Close()
+			body, err := io.ReadAll(resp.Body)
+			answers[i] = answer{resp.StatusCode, resp.Header.Get("Content-Type"), string(body), err}
+		}(i)
+	}
+	wg.Wait()
+	for i, a := range answers {
+		require.NoError(t, a.err, i)
+		assert.Equal(t, http.StatusOK, a.status, i)
+		assert.Equal(t, "image/svg+xml", a.contentType, i)
+		assert.Contains(t, a.body, "<svg", i)
 	}
 }

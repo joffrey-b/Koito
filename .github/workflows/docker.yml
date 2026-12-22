@@ -3,13 +3,18 @@
 #
 # Tags:
 #   latest, main, sha-<commit>  every push to main, plus a weekly rebuild
-#                               that picks up Alpine security patches
+#                               that picks up Alpine and Go security patches
 #   <version>, <major.minor>    when a tag like v1.2.3 is pushed
 #   (nothing is published for pull requests: they are built and tested only)
 #
 # Each architecture is built on its own native runner and the image is started
 # and health-checked there before anything is published, so a broken image
 # never reaches a tag people pull.
+#
+# GitHub disables scheduled workflows in forks: in a fork, enable this one
+# (Actions tab, or `gh workflow enable docker.yml`) for the weekly rebuild to
+# run. A manual run ("Run workflow") rebuilds without the cache, like the
+# weekly one, to get the latest patches at once.
 
 name: Publish Docker image
 
@@ -27,7 +32,8 @@ on:
     branches:
       - main
   schedule:
-    - cron: "0 4 * * 1" # Mondays 04:00 UTC
+    # Mondays 04:17 UTC: off the hour, when GitHub delays scheduled runs the most.
+    - cron: "17 4 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -110,9 +116,9 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             KOITO_VERSION=${{ steps.version.outputs.value }}
-          # The weekly rebuild skips the cache so updated Alpine packages
-          # are actually installed.
-          no-cache: ${{ github.event_name == 'schedule' }}
+          # The weekly and manual rebuilds skip the cache so updated Alpine
+          # packages are actually installed.
+          no-cache: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
 

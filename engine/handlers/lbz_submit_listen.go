@@ -233,8 +233,9 @@ func LbzSubmitListenHandler(store submitListenHandlerStore, mbzc mbz.MusicBrainz
 				SkipSaveListen:     req.ListenType == ListenTypePlayingNow,
 			}
 
-			_, err, shared := sfGroup.Do(buildCaolescingKey(payload), func() (interface{}, error) {
-				return 0, catalog.SubmitListen(r.Context(), store, opts)
+			mine := coalescedListen{nowPlaying: opts.IsNowPlaying, listenedAt: int64(payload.ListenedAt)}
+			shared, err := submitCoalesced(&sfGroup, buildCaolescingKey(payload), mine, !opts.SkipSaveListen, func() error {
+				return catalog.SubmitListen(r.Context(), store, opts)
 			})
 			if shared {
 				l.Info().Msg("LbzSubmitListenHandler: Duplicate requests detected; results were coalesced")
@@ -322,10 +323,10 @@ func doLbzRelay(requestBytes []byte, l *zerolog.Logger) {
 }
 
 func buildCaolescingKey(p LbzSubmitListenPayload) string {
-	// the key not including the listen_type introduces the very rare possibility of a playing_now
-	// request taking precedence over a single, meaning that a listen will not be logged when it
-	// should, however that would require a playing_now request to fire a few seconds before a 'single'
-	// of the same track, which should never happen outside of misbehaving clients
+	// the key doesn't include the listen_type or the time: a playing_now request can take precedence
+	// over a single of the same track, which happens whenever a song plays twice in a row (the
+	// player sends playing_now for the second play as it scrobbles the first). submitCoalesced then
+	// submits the single again, so the listen is still saved.
 	//
 	// this could be fixed by restructuring the database inserts for idempotency, which would
 	// eliminate the need to coalesce responses, however i'm not gonna do that right now
